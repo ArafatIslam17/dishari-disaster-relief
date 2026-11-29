@@ -20,6 +20,14 @@
     transform: translate3d(0, var(--rise), 0);
   }
 }
+/* Card pop (reference video): scale up, rise and come into focus together. */
+@keyframes m-card {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.94);
+    filter: blur(8px);
+  }
+}
 @keyframes m-fade {
   from {
     opacity: 0;
@@ -145,8 +153,23 @@
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > *,
   .route-stage > .dash-grid > :not(.dash-side),
   .route-stage > .dash-grid > .dash-side > * {
-    animation: m-rise var(--dur-enter) var(--ease) both;
+    animation: m-card 640ms var(--ease) both;
+    animation-delay: 80ms;
   }
+  .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(1) { --kd: 80ms; }
+  .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(2) { --kd: 160ms; }
+  .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(3) { --kd: 240ms; }
+  .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(n + 4) { --kd: 320ms; }
+  .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(1) { animation-delay: 80ms; }
+  /* KPI content reveals in sequence after its card lands: label, figure, footnote. */
+  .kpi .kpi-head,
+  .kpi .kpi-figure,
+  .kpi .kpi-foot {
+    animation: m-up 480ms var(--ease) both;
+  }
+  .kpi .kpi-head { animation-delay: calc(var(--kd, 80ms) + 160ms); }
+  .kpi .kpi-figure { animation-delay: calc(var(--kd, 80ms) + 240ms); }
+  .kpi .kpi-foot { animation-delay: calc(var(--kd, 80ms) + 340ms); }
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(2),
   .route-stage > .dash-grid > .dash-side > :nth-child(1) {
     animation-delay: var(--stagger);
@@ -456,6 +479,20 @@
     background-color var(--dur-3) var(--ease-state),
     border-color var(--dur-3) var(--ease-state),
     color var(--dur-3) var(--ease-state);
+}
+
+/* KPI cards: 4px lift, deeper shadow, firmer border. */
+.kpi {
+  transition:
+    transform var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease-state),
+    border-color var(--dur-2) var(--ease-state);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kpi:hover {
+    transform: translate3d(0, -4px, 0);
+    box-shadow: var(--shadow-float);
+  }
 }
 
 /* ---------- interaction: quick, small, tactile ---------- */
