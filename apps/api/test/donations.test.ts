@@ -183,6 +183,11 @@ describe('Relief fund: SSLCommerz initiation', () => {
     const r = await initiate({ amountBdt: 500, isAnonymous: true });
     expect(r.status).toBe(503);
     expect(r.body.code).toBe('payment_gateway_unconfigured');
+    // The body says why (names of missing variables only, never values).
+    const details = (r.body as unknown as { details: { reason: string; missingEnv: string[] } }).details;
+    expect(['missing_env', 'gateway_not_initialised']).toContain(details.reason);
+    expect(details.missingEnv.every((k) => k.startsWith('SSLCOMMERZ_'))).toBe(true);
+    expect(JSON.stringify(r.body)).not.toContain(env.runtime.ctx.config.SSLCOMMERZ_STORE_PASSWORD ?? ' ');
   });
 
   it('closes the donation and answers 502 when SSLCommerz refuses or cannot be reached', async () => {

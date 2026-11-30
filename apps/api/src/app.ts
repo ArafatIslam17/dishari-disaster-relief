@@ -10,6 +10,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { isAllowedOrigin } from './config.js';
 import type { AppContext } from './context.js';
+import { schemaStatus } from './db/schema-status.js';
 import { AppError } from './lib/errors.js';
 import { adminRoutes } from './routes/admin.js';
 import { auditRoutes } from './routes/audit.js';
@@ -90,7 +91,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
     allowList: ctx.config.NODE_ENV === 'test' ? () => true : undefined,
   });
 
-  app.setErrorHandler((rawError, request, reply) => {
+  app.setErrorHandler(async (rawError, request, reply) => {
     const error = rawError as Error & { statusCode?: number; code?: string };
     if (error instanceof ZodError) {
       return reply.status(400).send({
@@ -112,8 +113,22 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
     const route = request.routeOptions.url ?? request.url.split('?')[0];
     if (sqlState === '42703' || sqlState === '42P01') {
       // Undefined column / table: the code is newer than the database. Vercel never migrates on deploy.
-      request.log.error({ route, sqlState, db: pg.message ?? error.message }, 'database schema is behind the code: run `pnpm db:migrate` against this DATABASE_URL');
-      return reply.status(503).send({ code: 'database_schema_outdated' });
+      const message = pg.message ?? error.message;
+      const missing = /(?:column|relation) "([^"]+)"(?: of relation "([^"]+)")?/.exec(message);
+      const details = {
+        reason: sqlState === '42703' ? 'missing_column' : 'missing_table',
+        sqlState,
+        missing: missing ? (missing[2] ? `${missing[2]}.${missing[1]}` : missing[1]) : null,
+        pendingMigrations: [] as string[],
+        fix: 'Run `pnpm db:migrate` against the DATABASE_URL this deployment uses.',
+      };
+      try {
+        details.pendingMigrations = (await schemaStatus(ctx.db)).pending;
+      } catch {
+        /* the original error is what matters */
+      }
+      request.log.error({ route, ...details, db: message }, 'database schema is behind the code: run `pnpm db:migrate` against this DATABASE_URL');
+      return reply.status(503).send({ code: 'database_schema_outdated', details });
     }
     request.log.error({ route, sqlState, err: { message: error.message, detail: pg.detail, stack: error.stack } }, 'unhandled error');
     return reply.status(500).send({ code: 'internal_error' });
@@ -121,7 +136,14 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
 
   app.get('/api/health', async () => {
     await ctx.db.execute(sql`select 1`);
-    return { ok: true, time: ctx.now().toISOString() };
+    // schema.upToDate false: this deployment's database still needs `pnpm db:migrate`.
+    // payments.configured false: SSLCOMMERZ_STORE_ID / SSLCOMMERZ_STORE_PASSWORD are not set.
+    return {
+      ok: true,
+      time: ctx.now().toISOString(),
+      schema: await schemaStatus(ctx.db),
+      payments: { configured: !!ctx.payments, live: ctx.payments?.live ?? null },
+    };
   });
 
   await app.register(authRoutes);

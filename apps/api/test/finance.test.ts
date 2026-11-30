@@ -493,8 +493,24 @@ describe('Demo donations (seed) and the public donate page', () => {
       const r = await client.call<{ code: string }>('POST', '/api/donations/initiate', { body: { amountBdt: 500, isAnonymous: true }, headers: { origin: 'http://localhost:5173' } });
       expect(r.status).toBe(503);
       expect(r.body.code).toBe('database_schema_outdated');
+      const details = (r.body as unknown as { details: { reason: string; sqlState: string; missing: string | null; pendingMigrations: string[] } }).details;
+      expect(details.reason).toBe('missing_column');
+      expect(details.sqlState).toBe('42703');
+      expect(details.missing).toContain('reversal_ref');
+      expect(Array.isArray(details.pendingMigrations)).toBe(true);
+      expect(details.pendingMigrations).toEqual([]); // migrations are recorded as applied; the column itself is missing
     } finally {
       await ctx.db.execute(sql`alter table donation rename column reversal_ref_pending to reversal_ref`);
     }
+  });
+});
+
+describe('Health: schema and payment diagnostics', () => {
+  it('reports whether the database has every migration this build expects, and whether SSLCommerz is configured', async () => {
+    const r = await env.app.inject({ method: 'GET', url: '/api/health' });
+    const body = r.json() as { ok: boolean; schema: { upToDate: boolean; expected: string; pending: string[] }; payments: { configured: boolean } };
+    expect(body.ok).toBe(true);
+    expect(body.schema).toEqual({ upToDate: true, expected: '0005_finance_ledger', pending: [] });
+    expect(typeof body.payments.configured).toBe('boolean');
   });
 });

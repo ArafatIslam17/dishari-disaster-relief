@@ -164,7 +164,13 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post('/api/donations/initiate', strict, async (request, reply) => {
     const gateway = ctx.payments;
-    if (!gateway) throw new AppError(503, 'payment_gateway_unconfigured');
+    if (!gateway) {
+      // Names only, never values: which SSLCommerz variables this deployment is missing.
+      const missingEnv = (['SSLCOMMERZ_STORE_ID', 'SSLCOMMERZ_STORE_PASSWORD'] as const).filter((k) => !ctx.config[k]);
+      const reason = missingEnv.length > 0 ? 'missing_env' : 'gateway_not_initialised';
+      request.log.error({ reason, missingEnv }, 'SSLCommerz is not configured: set SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWORD, then redeploy');
+      throw new AppError(503, 'payment_gateway_unconfigured', 'SSLCommerz is not configured', { reason, missingEnv });
+    }
     const body = initiateSchema.parse(request.body);
     const anonymous = body.isAnonymous;
     const name = body.donorName?.trim() || null;
