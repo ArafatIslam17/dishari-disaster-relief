@@ -4,8 +4,9 @@
  * - Motion explains a change of state or place: something arrived, moved, opened, was confirmed.
  *   It never decorates, never loops (except the two "live" signals) and never delays data or actions.
  * - Only transform and opacity move. Filters are limited to the page title's short focus-in.
- * - Rest state is the real state: entrances hide only through animation-fill-mode, and keyframes
- *   give only a `from`, so the end state is always the element's own style (hover transforms keep
+ * - Rest state is the real state: entrances hide only through animation-fill-mode (backwards, so a
+ *   finished entrance holds no filter or transform that would become a containing block for fixed
+ *   descendants), and keyframes give only a `from`, so the end state is always the element's own style (hover transforms keep
  *   working after an entrance, and if an animation never runs the content is simply there).
  * - One family of curves and durations (tokens.css): enter on --ease, toggle on --ease-state,
  *   drawers on --ease-sheet, confirmations on --ease-pop (the only overshoot).
@@ -35,7 +36,7 @@
 }
 @keyframes m-focus {
   from {
-    filter: blur(4px);
+    filter: blur(8px);
   }
 }
 @keyframes m-down {
@@ -113,6 +114,20 @@
     transform: rotate(-80deg) scale(0.6);
   }
 }
+/* Page switch (reference video): the outgoing page softens out of focus while the new one fades in
+   and runs its own blur-rise entrance. */
+@keyframes m-page-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.99);
+  }
+}
+@keyframes m-page-in {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes m-ping {
   0% {
     transform: scale(1);
@@ -133,7 +148,7 @@
 @media (prefers-reduced-motion: no-preference) {
   /* ---------- 1. page entrance: the title focuses in, blocks rise in reading order ---------- */
   .route-stage > :not(.kpi-grid, .dash-grid, .home-stats, .grid-2, .visually-hidden) {
-    animation: m-rise var(--dur-enter) var(--ease) both;
+    animation: m-rise var(--dur-enter) var(--ease) backwards;
     animation-delay: var(--m-d, 0ms);
   }
   .route-stage > :nth-child(2) {
@@ -147,13 +162,13 @@
   }
   .route-stage > .page-head h1,
   .route-stage > .home-head h1 {
-    animation: m-focus 620ms var(--ease) both;
+    animation: m-focus 620ms var(--ease) backwards;
   }
   /* Groups stagger their own children, so nothing rises twice. */
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > *,
   .route-stage > .dash-grid > :not(.dash-side),
   .route-stage > .dash-grid > .dash-side > * {
-    animation: m-card 640ms var(--ease) both;
+    animation: m-card 640ms var(--ease) backwards;
     animation-delay: 80ms;
   }
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(1) { --kd: 80ms; }
@@ -165,7 +180,7 @@
   .kpi .kpi-head,
   .kpi .kpi-figure,
   .kpi .kpi-foot {
-    animation: m-up 480ms var(--ease) both;
+    animation: m-up 480ms var(--ease) backwards;
   }
   .kpi .kpi-head { animation-delay: calc(var(--kd, 80ms) + 160ms); }
   .kpi .kpi-figure { animation-delay: calc(var(--kd, 80ms) + 240ms); }
@@ -186,20 +201,20 @@
   /* A skeleton waits 120 ms before showing, so fast answers never flash a placeholder. */
   .loading,
   .route-stage > .loading {
-    animation: m-fade var(--dur-3) var(--ease-state) 120ms both;
+    animation: m-fade var(--dur-3) var(--ease-state) 120ms backwards;
   }
 
   /* ---------- 2. shells: arrive once when the workspace opens, then stay still ---------- */
   .dash-top,
   .status-bar {
-    animation: m-down 480ms var(--ease) both;
+    animation: m-down 480ms var(--ease) backwards;
   }
   .bottom-bar {
-    animation: m-up var(--dur-enter) var(--ease) 120ms both;
+    animation: m-up var(--dur-enter) var(--ease) 120ms backwards;
   }
   @media (min-width: 64.0625rem) {
     .dash-nav-inner > * {
-      animation: m-slide var(--dur-enter) var(--ease) both;
+      animation: m-slide var(--dur-enter) var(--ease) backwards;
     }
     .dash-nav-inner > :nth-child(2) {
       animation-delay: var(--stagger);
@@ -211,7 +226,7 @@
 
   /* public pages: the promise panel plays once per visit (PublicFrame), the task every time */
   .public-box > * {
-    animation: m-rise var(--dur-enter) var(--ease) both;
+    animation: m-rise var(--dur-enter) var(--ease) backwards;
   }
   .public-box > :nth-child(3) {
     animation-delay: 100ms;
@@ -221,12 +236,12 @@
   }
   .public-box > h1 {
     animation:
-      m-rise var(--dur-enter) var(--ease) 40ms both,
-      m-focus 620ms var(--ease) 40ms both;
+      m-rise var(--dur-enter) var(--ease) 40ms backwards,
+      m-focus 620ms var(--ease) 40ms backwards;
   }
   .public-aside.is-intro > :not(.aside-highlights),
   .public-aside.is-intro .aside-highlights > li {
-    animation: m-rise 720ms var(--ease) both;
+    animation: m-rise 720ms var(--ease) backwards;
   }
   .public-aside.is-intro > :nth-child(2) {
     animation-delay: 120ms;
@@ -244,63 +259,63 @@
   /* ---------- 3. data: figures, charts and meters draw in once, as they arrive ---------- */
   .bars .bar {
     transform-origin: 50% 100%;
-    animation: m-grow-y var(--dur-data) var(--ease) both;
+    animation: m-grow-y var(--dur-data) var(--ease) backwards;
     animation-delay: calc(140ms + var(--i, 0) * 55ms);
   }
   .bars .bar-b {
     animation-delay: calc(200ms + var(--i, 0) * 55ms);
   }
   .donut-slice {
-    animation: m-draw var(--dur-data) var(--ease) 140ms both;
+    animation: m-draw var(--dur-data) var(--ease) 140ms backwards;
   }
   .donut figcaption {
-    animation: m-fade var(--dur-enter) var(--ease-state) 260ms both;
+    animation: m-fade var(--dur-enter) var(--ease-state) 260ms backwards;
   }
   .signal-meter .bar > span {
     transform-origin: 0 50%;
-    animation: m-grow-x var(--dur-data) var(--ease) 160ms both;
+    animation: m-grow-x var(--dur-data) var(--ease) 160ms backwards;
   }
 
   /* ---------- 4. feedback: things that appear because something happened ---------- */
   .toast {
-    animation: m-sheet-in var(--dur-3) var(--ease) both;
+    animation: m-sheet-in var(--dur-3) var(--ease) backwards;
   }
   .toast[data-leaving] {
     animation: m-toast-out 180ms var(--ease-state) both;
   }
   dialog[open] {
-    animation: m-sheet-in var(--dur-3) var(--ease) both;
+    animation: m-sheet-in var(--dur-3) var(--ease) backwards;
   }
   dialog[open]::backdrop {
-    animation: m-fade var(--dur-3) var(--ease-state) both;
+    animation: m-fade var(--dur-3) var(--ease-state) backwards;
   }
   .notice {
-    animation: m-rise var(--dur-3) var(--ease) both;
+    animation: m-rise var(--dur-3) var(--ease) backwards;
   }
   .field > .error {
-    animation: m-drop var(--dur-2) var(--ease) both;
+    animation: m-drop var(--dur-2) var(--ease) backwards;
   }
   .empty-mark {
-    animation: m-pop 520ms var(--ease-pop) 160ms both;
+    animation: m-pop 520ms var(--ease-pop) 160ms backwards;
   }
   /* counts pop when they appear or change (keyed in layouts.tsx), never while steady */
   .badge-count,
   .nav-count {
-    animation: m-pop var(--dur-3) var(--ease-pop) both;
+    animation: m-pop var(--dur-3) var(--ease-pop) backwards;
   }
   .sync-chip .mark {
-    animation: m-pop var(--dur-3) var(--ease-pop) both;
+    animation: m-pop var(--dur-3) var(--ease-pop) backwards;
   }
   .theme-icon.is-turning {
-    animation: m-turn var(--dur-3) var(--ease) both;
+    animation: m-turn var(--dur-3) var(--ease) backwards;
   }
   details[open] > :not(summary) {
-    animation: m-drop var(--dur-3) var(--ease) both;
+    animation: m-drop var(--dur-3) var(--ease) backwards;
   }
 
   /* ---------- 5. map: pins land in sequence ---------- */
   .dsh-pin-dot {
-    animation: m-pop 520ms var(--ease-pop) 200ms both;
+    animation: m-pop 520ms var(--ease-pop) 200ms backwards;
   }
   .leaflet-marker-pane > :nth-child(2) .dsh-pin-dot {
     animation-delay: 260ms;
@@ -317,7 +332,7 @@
 
   /* field profile panel: grows from its button, leaves faster than it came */
   .profile-pop {
-    animation: m-pop-in var(--dur-2) var(--ease) both;
+    animation: m-pop-in var(--dur-2) var(--ease) backwards;
   }
   .profile-pop[data-state='closed'] {
     animation: m-pop-out 140ms var(--ease-state) both;
@@ -450,7 +465,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .dash-nav[data-open='true'] .dash-nav-inner > * {
-      animation: m-slide 420ms var(--ease) 60ms both;
+      animation: m-slide 420ms var(--ease) 60ms backwards;
     }
     .dash-nav[data-open='true'] .dash-nav-inner > :nth-child(2) {
       animation-delay: 110ms;
@@ -612,5 +627,34 @@ a.queue-item:active,
   .reveal {
     opacity: 1 !important;
     transform: none !important;
+  }
+}
+
+/* ---------- page transitions (View Transitions, via NavLink viewTransition) ----------
+   The name is set only while a transition runs, so <main> is never a stacking context at rest
+   (dialogs and menus inside it keep layering as before). Browsers without view transitions
+   simply navigate. The shell (header, sidebar) stays put: its old and new images are identical. */
+@media (prefers-reduced-motion: no-preference) {
+  html:active-view-transition :is(.dash-main, .field-main) {
+    view-transition-name: page;
+  }
+  ::view-transition-group(root) {
+    animation-duration: 200ms;
+  }
+  ::view-transition-group(page) {
+    animation: none;
+  }
+  ::view-transition-old(page) {
+    animation: m-page-out 180ms var(--ease) both;
+  }
+  ::view-transition-new(page) {
+    animation: m-page-in 260ms var(--ease) 80ms backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

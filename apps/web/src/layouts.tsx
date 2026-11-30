@@ -210,25 +210,25 @@ function FieldBottomBar({ pending }: { pending: number }) {
   return (
     <nav className="bottom-bar" aria-label={t('nav.fieldMenu')} ref={barRef}>
       <span className="bar-indicator" aria-hidden />
-      <NavLink to="/field" end>
+      <NavLink to="/field" end viewTransition>
         <span className="nav-pill">
           <Home size={22} aria-hidden />
         </span>
         {t('nav.home')}
       </NavLink>
-      <NavLink to="/field/search">
+      <NavLink to="/field/search" viewTransition>
         <span className="nav-pill">
           <Search size={22} aria-hidden />
         </span>
         {t('nav.search')}
       </NavLink>
-      <NavLink to="/field/households/new">
+      <NavLink to="/field/households/new" viewTransition>
         <span className="nav-pill">
           <UserPlus size={22} aria-hidden />
         </span>
         {t('nav.newHousehold')}
       </NavLink>
-      <NavLink to="/field/sync" aria-label={pending > 0 ? `${t('nav.sync')}, ${t('status.pending', { count: pending })}` : undefined}>
+      <NavLink to="/field/sync" viewTransition aria-label={pending > 0 ? `${t('nav.sync')}, ${t('status.pending', { count: pending })}` : undefined}>
         <span className="nav-pill">
           <RefreshCw size={22} aria-hidden />
           {pending > 0 && (
@@ -469,7 +469,7 @@ export function PublicDashboardLayout() {
             <div>
               <p className="group-title">{t('portal.group')}</p>
               {items.map(({ to, label, icon: Icon, end }) => (
-                <NavLink key={to} to={to} end={end}>
+                <NavLink key={to} to={to} end={end} viewTransition>
                   <Icon size={18} aria-hidden />
                   <span className="nav-label">{label}</span>
                 </NavLink>
@@ -567,7 +567,7 @@ export function DashboardLayout() {
                 {entries.map(({ to, label, icon: Icon, queue }) => {
                   const n = queue ? (queues.data?.[queue] ?? 0) : 0;
                   return (
-                    <NavLink key={to} to={to}>
+                    <NavLink key={to} to={to} viewTransition>
                       <Icon size={18} aria-hidden />
                       <span className="nav-label">{label}</span>
                       {n > 0 && (
@@ -597,7 +597,7 @@ export function DashboardLayout() {
             </p>
           </div>
           <nav aria-label={t('nav.you')}>
-            <NavLink to="/app/account">
+            <NavLink to="/app/account" viewTransition>
               <UserRound size={18} aria-hidden />
               <span className="nav-label">{t('nav.account')}</span>
             </NavLink>
@@ -618,7 +618,7 @@ export function DashboardLayout() {
           <OperationSelect />
           <span className="spacer" />
           <ThemeToggle />
-          <Link to="/app/notifications" className="icon-btn" aria-label={t('nav.notificationsCount', { count: unreadCount })}>
+          <Link to="/app/notifications" viewTransition className="icon-btn" aria-label={t('nav.notificationsCount', { count: unreadCount })}>
             <Bell size={20} aria-hidden />
             {unreadCount > 0 && (
               <span key={unreadCount} className="badge-count">
