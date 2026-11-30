@@ -59,11 +59,26 @@ export interface GatewayValidation {
   risk_level?: string;
 }
 
+/** Answer of the Transaction Query API (merchantTransIDvalidationAPI.php?tran_id=…). */
+export interface GatewayTransactionQuery {
+  APIConnect?: string; // DONE | INVALID_REQUEST | FAILED | INACTIVE
+  no_of_trans_found?: number | string;
+  element?: GatewayValidation[];
+}
+
 export interface PaymentGateway {
   /** false: sandbox.sslcommerz.com; true: securepay.sslcommerz.com. */
   readonly live: boolean;
   init(request: GatewayInitRequest): Promise<GatewayInitResult>;
   validate(valId: string): Promise<GatewayValidation>;
+  /** Every payment attempt SSLCommerz has for this tran_id, with its val_id and status. */
+  queryByTransaction(tranId: string): Promise<GatewayTransactionQuery>;
+}
+
+/** VALID (first validation) or VALIDATED (already validated before), in any case or padding. */
+export function isValidStatus(status: string | undefined): boolean {
+  const s = (status ?? '').trim().toUpperCase();
+  return s === 'VALID' || s === 'VALIDATED';
 }
 
 /** The gateway could not be reached or did not answer with JSON. The message is safe to log and show. */
@@ -96,7 +111,13 @@ function snippet(text: string): string {
   return flat.length > 160 ? `${flat.slice(0, 160)}…` : flat || '(empty body)';
 }
 
-export function createSslcommerzGateway(storeId: string, storePassword: string, live: boolean, fetchImpl: typeof fetch = fetch): PaymentGateway {
+/** A transaction id as Dishari issues it (DSH-2026-AB12CD); anything else is not sent on. */
+export const TRAN_ID_RE = /^[A-Za-z0-9_-]{1,30}$/;
+
+export function createSslcommerzGateway(rawStoreId: string, rawStorePassword: string, live: boolean, fetchImpl: typeof fetch = fetch): PaymentGateway {
+  // Values pasted into a dashboard often carry stray spaces or quotes; SSLCommerz then answers "Store Credential Error".
+  const storeId = cleanCredential(rawStoreId);
+  const storePassword = cleanCredential(rawStorePassword);
   const host = live ? SSLCOMMERZ_HOSTS.live : SSLCOMMERZ_HOSTS.sandbox;
   const redact = (text: string) => (storePassword ? text.split(storePassword).join('***') : text);
 
@@ -134,7 +155,20 @@ export function createSslcommerzGateway(storeId: string, storePassword: string, 
       const query = new URLSearchParams({ val_id: valId, store_id: storeId, store_passwd: storePassword, v: '1', format: 'json' });
       return callJson<GatewayValidation>('SSLCommerz validation', `${host}/validator/api/validationserverAPI.php?${query}`, { method: 'GET' });
     },
+    queryByTransaction: (tranId) => {
+      if (!TRAN_ID_RE.test(tranId)) return Promise.reject(new GatewayError('SSLCommerz transaction query: malformed tran_id'));
+      const query = new URLSearchParams({ tran_id: tranId, store_id: storeId, store_passwd: storePassword, v: '1', format: 'json' });
+      return callJson<GatewayTransactionQuery>('SSLCommerz transaction query', `${host}/validator/api/merchantTransIDvalidationAPI.php?${query}`, {
+        method: 'GET',
+      });
+    },
   };
+}
+
+/** Trims spaces and one pair of wrapping quotes ("abc" or 'abc'). */
+export function cleanCredential(value: string): string {
+  const v = value.trim();
+  return /^(["']).*\1$/.test(v) && v.length >= 2 ? v.slice(1, -1).trim() : v;
 }
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'visa' | 'mastercard';

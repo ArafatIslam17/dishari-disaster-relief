@@ -2,11 +2,13 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Client, createTestEnv, type TestEnv } from './helpers.js';
 import { donation } from '../src/db/schema.js';
+import { sameAmount } from '../src/routes/payments.js';
 import { seedDonations } from '../src/seed.js';
 import {
   paymentMethodOf,
   type GatewayInitRequest,
   type GatewayInitResult,
+  type GatewayTransactionQuery,
   type GatewayValidation,
   type PaymentGateway,
 } from '../src/services/sslcommerz.js';
@@ -32,6 +34,16 @@ class FakeGateway implements PaymentGateway {
     const v = this.validations.get(valId);
     if (v instanceof Error) throw v;
     return v ?? { status: 'INVALID_TRANSACTION' };
+  }
+
+  queryCalls: string[] = [];
+  queryError: Error | null = null;
+  /** Lists every registered payment for the tran_id, as the Transaction Query API does. */
+  async queryByTransaction(tranId: string): Promise<GatewayTransactionQuery> {
+    this.queryCalls.push(tranId);
+    if (this.queryError) throw this.queryError;
+    const element = [...this.validations.values()].filter((v): v is GatewayValidation => !(v instanceof Error) && v.tran_id === tranId);
+    return { APIConnect: 'DONE', no_of_trans_found: element.length, element };
   }
 
   /** Registers a payment SSLCommerz would confirm for this transaction. */
@@ -136,13 +148,14 @@ describe('Relief fund: SSLCommerz initiation', () => {
     expect(got.body.donation).not.toHaveProperty('donorPhone');
   });
 
-  it('builds the callback URLs from the browser origin the request came from', async () => {
-    await initiate({ amountBdt: 500, isAnonymous: true });
+  it('builds the callback URLs from the browser origin, naming the donation in each', async () => {
+    const r = await initiate({ amountBdt: 500, isAnonymous: true });
+    const d = r.body.donationId;
     expect(gateway.inits[0]).toMatchObject({
-      success_url: `${APP}/api/payment/success`,
-      fail_url: `${APP}/api/payment/fail`,
-      cancel_url: `${APP}/api/payment/cancel`,
-      ipn_url: `${APP}/api/payment/ipn`,
+      success_url: `${APP}/api/payment/success?d=${d}`,
+      fail_url: `${APP}/api/payment/fail?d=${d}`,
+      cancel_url: `${APP}/api/payment/cancel?d=${d}`,
+      ipn_url: `${APP}/api/payment/ipn?d=${d}`,
       cus_name: 'Anonymous Donor',
     });
   });
@@ -150,8 +163,8 @@ describe('Relief fund: SSLCommerz initiation', () => {
   it('falls back to the request host when no browser origin is sent', async () => {
     const r = await initiate({ amountBdt: 500, isAnonymous: true }, { host: 'relief.example.org' });
     expect(r.status).toBe(201);
-    expect(gateway.inits[0]?.success_url).toBe('http://relief.example.org/api/payment/success');
-    expect(gateway.inits[0]?.ipn_url).toBe('http://relief.example.org/api/payment/ipn');
+    expect(gateway.inits[0]?.success_url).toBe(`http://relief.example.org/api/payment/success?d=${r.body.donationId}`);
+    expect(gateway.inits[0]?.ipn_url).toBe(`http://relief.example.org/api/payment/ipn?d=${r.body.donationId}`);
   });
 
   it('rejects bad amounts and a missing name for a named donation', async () => {
@@ -255,7 +268,9 @@ describe('Relief fund: SSLCommerz callbacks', () => {
     for (const valId of ['VALLOW', 'VALUSD', 'VALOTHER']) {
       await callback('/api/payment/success', { tran_id: tran, val_id: valId });
     }
-    expect(gateway.validateCalls).toEqual(['VALLOW', 'VALUSD', 'VALOTHER']);
+    // Each posted val_id is checked, and so is every payment the transaction query lists; none matches.
+    expect(new Set(gateway.validateCalls)).toEqual(new Set(['VALLOW', 'VALUSD', 'VALOTHER']));
+    expect(gateway.queryCalls).toEqual([tran, tran, tran]);
     expect((await getDonation(r.body.donationId)).status).toBe('pending');
   });
 
@@ -309,10 +324,12 @@ describe('Relief fund: SSLCommerz callbacks', () => {
     expect((await callback('/api/payment/ipn', { tran_id: 'DSH-2026-NOPE22', status: 'VALID', val_id: 'X1' })).statusCode).toBe(404);
   });
 
-  it('returns an unknown transaction to the donation page, and accepts a GET return', async () => {
+  it('sends an unknown return to a receipt URL (never /donate), and accepts a GET return', async () => {
     const res = await callback('/api/payment/success', { tran_id: 'DSH-2026-NOPE22', val_id: 'X1' });
     expect(res.statusCode).toBe(303);
-    expect(res.headers.location).toBe('/donate');
+    expect(res.headers.location).toBe('/donate/receipt/DSH-2026-NOPE22');
+    const blank = await callback('/api/payment/success', {});
+    expect(blank.headers.location).toBe('/donate/receipt/unknown');
 
     const r = await initiate({ amountBdt: 350, isAnonymous: true });
     const get = await env.app.inject({ method: 'GET', url: `/api/payment/cancel?tran_id=${r.body.transactionId}` });
@@ -320,8 +337,78 @@ describe('Relief fund: SSLCommerz callbacks', () => {
     expect((await getDonation(r.body.donationId)).status).toBe('cancelled');
   });
 
+  it('a return whose form body was lost still settles through ?d= and the transaction query', async () => {
+    const r = await initiate({ amountBdt: 500, donorName: 'Lost Body' });
+    gateway.pay(r.body.transactionId, 500, 'VALQUERY1');
+    // What arrives when a platform drops the POST body: only the callback URL itself.
+    const res = await env.app.inject({ method: 'POST', url: `/api/payment/success?d=${r.body.donationId}`, headers: { origin: GATEWAY_ORIGIN } });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(`/donate/receipt/${r.body.donationId}`);
+    expect(gateway.queryCalls).toEqual([r.body.transactionId]);
+    expect(await getDonation(r.body.donationId)).toMatchObject({ status: 'completed', paymentMethod: 'bkash' });
+    const recent = await summary();
+    expect(recent.latest[0]).toMatchObject({ transactionId: r.body.transactionId, status: 'completed', donorName: 'Lost Body' });
+  });
+
+  it('confirms by tran_id when the return carries no val_id', async () => {
+    const r = await initiate({ amountBdt: 750, isAnonymous: true });
+    gateway.pay(r.body.transactionId, 750, 'VALNOVAL');
+    await callback('/api/payment/success', { tran_id: r.body.transactionId.toLowerCase(), status: 'VALID' });
+    expect((await getDonation(r.body.donationId)).status).toBe('completed');
+  });
+
+  it('an unreadable form still lands on the receipt, not a JSON error', async () => {
+    const r = await initiate({ amountBdt: 300, isAnonymous: true });
+    const res = await env.app.inject({
+      method: 'POST',
+      url: `/api/payment/success?d=${r.body.donationId}`,
+      payload: 'not a multipart body',
+      headers: { 'content-type': 'multipart/form-data; boundary=missing', origin: GATEWAY_ORIGIN },
+    });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(`/donate/receipt/${r.body.donationId}`);
+  });
+
+  it('verify: the receipt re-check settles a payment whose return never arrived', async () => {
+    const r = await initiate({ amountBdt: 650, isAnonymous: true });
+    const pending = await client.call<{ donation: Receipt }>('POST', `/api/donations/${r.body.donationId}/verify`);
+    expect(pending.body.donation.status).toBe('pending');
+
+    gateway.pay(r.body.transactionId, 650, 'VALVERIFY');
+    const paid = await client.call<{ donation: Receipt }>('POST', `/api/donations/${r.body.transactionId}/verify`);
+    expect(paid.status).toBe(200);
+    expect(paid.headers['cache-control']).toBe('no-store');
+    expect(paid.body.donation).toMatchObject({ id: r.body.donationId, status: 'completed' });
+
+    gateway.queryError = new Error('down');
+    const again = await client.call<{ donation: Receipt }>('POST', `/api/donations/${r.body.donationId}/verify`);
+    expect(again.body.donation.status).toBe('completed');
+    expect(gateway.queryCalls).toEqual([r.body.transactionId, r.body.transactionId]); // none once paid
+  });
+
+  it('receipts load by donation id or by transaction id, never cached', async () => {
+    const r = await initiate({ amountBdt: 200, isAnonymous: true });
+    const byTran = await client.call<{ donation: Receipt }>('GET', `/api/donations/${r.body.transactionId}`);
+    expect(byTran.body.donation.id).toBe(r.body.donationId);
+    expect(byTran.headers['cache-control']).toBe('no-store');
+    expect((await client.call('GET', '/api/donations/DSH-2026-NOPE22')).status).toBe(404);
+    expect((await client.call('GET', '/api/donations/unknown')).status).toBe(400);
+  });
+
   it('seeds demo donations only into an empty fund', async () => {
     expect(await seedDonations(env.runtime.ctx, null as unknown as string)).toBe(0);
+  });
+});
+
+describe('sameAmount', () => {
+  it('compares gateway amount strings with whole-taka donations', () => {
+    expect(sameAmount('500.00', 500)).toBe(true);
+    expect(sameAmount('500', 500)).toBe(true);
+    expect(sameAmount(500, 500)).toBe(true);
+    expect(sameAmount(' 1,000.00 ', 1000)).toBe(true);
+    expect(sameAmount('499.99', 500)).toBe(false);
+    expect(sameAmount('', 0)).toBe(false);
+    expect(sameAmount(undefined, 500)).toBe(false);
   });
 });
 

@@ -219,6 +219,8 @@ export const en = {
       pendingText: 'We are checking this payment with SSLCommerz. This page updates by itself.',
       pendingStill: 'This payment is not confirmed yet. If money left your account, keep the transaction ID: it is confirmed as soon as SSLCommerz reports it. Otherwise you can try again.',
       retry: 'Try again',
+      unknownTitle: 'Payment not found',
+      unknownText: 'We could not find a donation for “{{ref}}”. If money left your account, keep the SSLCommerz receipt and contact the relief fund.',
       note: 'Payment confirmed by SSLCommerz. Keep the transaction ID for your records.',
     },
     statuses: { pending: 'Pending', completed: 'Paid', failed: 'Failed', cancelled: 'Cancelled' },

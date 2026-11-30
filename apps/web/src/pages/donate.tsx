@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowLeft, ArrowRight, Ban, BadgeCheck, CircleX, FlaskConical, HandCoins, LockKeyhole, Printer, RotateCcw } from 'lucide-react';
 import { normalisePhone } from '@relief/shared';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { formatDateTime, formatNumber, formatTaka } from '../i18n';
 import { RecentDonations, useDonorName, useFundSummary, type DonationReceipt } from '../ui/fund';
 import { Brand, ErrorState, LangSwitch, Loading, Notice, SelectField, TextField, ThemeToggle, issuesOf, useApiData, useErrorText, useIssueText } from '../ui/kit';
@@ -77,14 +77,18 @@ export function DonatePage() {
   const [busy, setBusy] = useState(false);
 
   // Coming back from the gateway with the browser's Back button restores this page from the
-  // back/forward cache, still busy; make the form usable again.
+  // back/forward cache, still busy and with an old fund total; make the form usable again and
+  // fetch the fund afresh so a donation that just settled shows in "Recent donations".
+  const reloadFund = fund.reload;
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
-      if (e.persisted) setBusy(false);
+      if (!e.persisted) return;
+      setBusy(false);
+      reloadFund();
     };
     window.addEventListener('pageshow', onShow);
     return () => window.removeEventListener('pageshow', onShow);
-  }, []);
+  }, [reloadFund]);
 
   const list = campaigns.data?.campaigns ?? [];
   const sandbox = campaigns.data?.gateway?.live === false;
@@ -277,29 +281,57 @@ export function DonatePage() {
 }
 
 // ---------- /donate/receipt/:id (where SSLCommerz's success, fail and cancel returns land) ----------
+/** :id is the donation id, or its DSH-… transaction id. */
 export function DonationStatusPage() {
+  const { t } = useTranslation();
   const { id = '' } = useParams();
-  const loaded = useApiData((s) => api.get<{ donation: DonationReceipt }>(`/api/donations/${id}`, s), [id]);
+  const ref = encodeURIComponent(id);
   const [tries, setTries] = useState(0);
-  const donation = loaded.data?.donation;
+  // First load reads the receipt; each later pass asks the server to re-check the payment with
+  // SSLCommerz (POST …/verify), so a payment whose return or IPN went missing still turns Paid.
+  const loaded = useApiData(
+    (s) => (tries === 0 ? api.get<{ donation: DonationReceipt }>(`/api/donations/${ref}`, s) : api.post<{ donation: DonationReceipt }>(`/api/donations/${ref}/verify`)),
+    [ref, tries],
+  );
+  const [last, setLast] = useState<DonationReceipt | null>(null);
+  const donation = loaded.data?.donation ?? last;
+  useEffect(() => {
+    if (loaded.data?.donation) setLast(loaded.data.donation);
+  }, [loaded.data]);
   const pending = donation?.status === 'pending';
   const waiting = pending && tries < POLL_TRIES;
 
-  // A payment can return before it is confirmed (validation was slow, or the IPN settles it):
-  // re-check a few times, then say so plainly.
-  const { reload, loading } = loaded;
   useEffect(() => {
-    if (!waiting || loading) return;
-    const timer = window.setTimeout(() => {
-      setTries((n) => n + 1);
-      reload();
-    }, POLL_MS);
+    if (!waiting || loaded.loading) return;
+    const timer = window.setTimeout(() => setTries((n) => n + 1), tries === 0 ? 800 : POLL_MS);
     return () => window.clearTimeout(timer);
-  }, [waiting, loading, reload]);
+  }, [waiting, loaded.loading, tries]);
 
   let body: ReactNode;
-  if (!donation && loaded.error) body = <ErrorState error={loaded.error} onRetry={loaded.reload} />;
-  else if (!donation) body = <Loading rows={6} />;
+  if (!donation && loaded.error) {
+    const missing = loaded.error instanceof ApiError && (loaded.error.code === 'donation_not_found' || loaded.error.code === 'validation_failed');
+    body = missing ? (
+      <section className="card receipt receipt-bad" aria-labelledby="receipt-title">
+        <div className="receipt-head">
+          <span className="receipt-icon is-cancelled" aria-hidden>
+            <CircleX size={32} />
+          </span>
+          <div>
+            <h1 id="receipt-title">{t('donate.receipt.unknownTitle')}</h1>
+            <p className="lead">{t('donate.receipt.unknownText', { ref: id })}</p>
+          </div>
+        </div>
+        <div className="receipt-actions">
+          <Link to="/donate" className="btn btn-signal btn-lg">
+            <HandCoins size={18} aria-hidden />
+            {t('donate.receipt.again')}
+          </Link>
+        </div>
+      </section>
+    ) : (
+      <ErrorState error={loaded.error} onRetry={loaded.reload} />
+    );
+  } else if (!donation) body = <Loading rows={6} />;
   else body = <Receipt donation={donation} waiting={waiting} />;
   return <DonateShell>{body}</DonateShell>;
 }

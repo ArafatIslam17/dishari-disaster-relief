@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSslcommerzGateway, GatewayError, type GatewayInitRequest } from '../src/services/sslcommerz.js';
+import { cleanCredential, createSslcommerzGateway, GatewayError, isValidStatus, type GatewayInitRequest } from '../src/services/sslcommerz.js';
 
 const PASSWORD = 'secret@pass#1';
 
@@ -81,6 +81,32 @@ describe('SSLCommerz REST client', () => {
     expect(`${url.origin}${url.pathname}`).toBe('https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php');
     expect(f.calls[0]?.method).toBe('GET');
     expect(Object.fromEntries(url.searchParams)).toEqual({ val_id: '2511301234abcdEFG', store_id: 'store1', store_passwd: PASSWORD, v: '1', format: 'json' });
+  });
+
+  it('queryByTransaction: GETs the Transaction Query API for the tran_id', async () => {
+    const f = fakeFetch(() => json({ APIConnect: 'DONE', no_of_trans_found: 1, element: [{ val_id: 'V1', status: 'VALID', tran_id: 'DSH-2026-ABCDEF' }] }));
+    const q = await createSslcommerzGateway('store1', PASSWORD, false, f.impl).queryByTransaction('DSH-2026-ABCDEF');
+    expect(q.element?.[0]?.val_id).toBe('V1');
+    const url = new URL(f.calls[0]?.url ?? '');
+    expect(`${url.origin}${url.pathname}`).toBe('https://sandbox.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ tran_id: 'DSH-2026-ABCDEF', store_id: 'store1', store_passwd: PASSWORD, v: '1', format: 'json' });
+    await expect(createSslcommerzGateway('s', PASSWORD, false, f.impl).queryByTransaction('a&b=c')).rejects.toBeInstanceOf(GatewayError);
+  });
+
+  it('cleans credentials pasted with spaces or quotes', async () => {
+    expect(cleanCredential('  store1 ')).toBe('store1');
+    expect(cleanCredential('"store1"')).toBe('store1');
+    expect(cleanCredential("' pass@1 '")).toBe('pass@1');
+    expect(cleanCredential('pa"ss')).toBe('pa"ss');
+    const f = fakeFetch(() => json({ status: 'SUCCESS', GatewayPageURL: 'https://sandbox.sslcommerz.com/x' }));
+    await createSslcommerzGateway(' "store1" ', ` ${PASSWORD}\n`, false, f.impl).init(REQUEST);
+    const sent = new URLSearchParams(f.calls[0]?.body ?? '');
+    expect([sent.get('store_id'), sent.get('store_passwd')]).toEqual(['store1', PASSWORD]);
+  });
+
+  it('isValidStatus accepts VALID and VALIDATED in any case', () => {
+    expect(['VALID', 'validated', ' Valid '].map(isValidStatus)).toEqual([true, true, true]);
+    expect(['INVALID_TRANSACTION', 'FAILED', '', undefined].map(isValidStatus)).toEqual([false, false, false, false]);
   });
 
   it('refuses a malformed val_id without calling the gateway', async () => {

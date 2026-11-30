@@ -36,8 +36,12 @@ const initiateSchema = z
 
 type DonationRow = typeof donation.$inferSelect;
 
+/** A receipt reference: the donation id, or its transaction id (DSH-2026-AB12CD) as SSLCommerz knows it. */
+export const TRANSACTION_ID_RE = /^DSH-\d{4}-[A-Z2-9]{6}$/;
+const refSchema = z.object({ id: z.union([uuidSchema, z.string().trim().toUpperCase().regex(TRANSACTION_ID_RE)]) });
+
 /** Public receipt: no phone, no e-mail; anonymous donors carry no name at all. */
-function receipt(d: DonationRow, operationName: string | null) {
+export function receipt(d: DonationRow, operationName: string | null) {
   const anonymous = d.isAnonymous || !d.donorName;
   return {
     id: d.id,
@@ -56,15 +60,20 @@ function receipt(d: DonationRow, operationName: string | null) {
   };
 }
 
-async function loadDonation(ctx: AppContext, id: string) {
+/** The donation and its operation name, by donation id or transaction id; 404 when neither matches. */
+export async function loadDonation(ctx: AppContext, ref: string) {
+  const byTransaction = TRANSACTION_ID_RE.test(ref);
   const [row] = await ctx.db
     .select({ d: donation, operationName: operation.name })
     .from(donation)
     .leftJoin(operation, eq(operation.id, donation.operationId))
-    .where(eq(donation.id, id));
+    .where(byTransaction ? eq(donation.transactionId, ref) : eq(donation.id, ref));
   if (!row) throw notFound('donation_not_found');
   return row;
 }
+
+/** Parses the :id route parameter (donation id or transaction id). */
+export const parseRef = (params: unknown) => refSchema.parse(params).id;
 
 function pgCode(err: unknown): string | undefined {
   const e = err as { code?: string; cause?: { code?: string } };
@@ -107,7 +116,8 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
     return { campaigns: rows, gateway: ctx.payments ? { live: ctx.payments.live } : null };
   });
 
-  app.get('/api/donations/summary', async (request) => {
+  app.get('/api/donations/summary', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
     const { operationId } = z.object({ operationId: uuidSchema.optional() }).parse(request.query);
     const scope = operationId ? and(eq(donation.status, 'completed'), eq(donation.operationId, operationId)) : eq(donation.status, 'completed');
     const [totals] = await ctx.db
@@ -192,10 +202,12 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
         tran_id: transactionId,
         total_amount: body.amountBdt,
         currency: 'BDT',
-        success_url: `${base}/api/payment/success`,
-        fail_url: `${base}/api/payment/fail`,
-        cancel_url: `${base}/api/payment/cancel`,
-        ipn_url: `${base}/api/payment/ipn`,
+        // ?d= names the donation in the URL itself, so a return whose form body is lost or
+        // unreadable still lands on the right receipt and can still be confirmed.
+        success_url: `${base}/api/payment/success?d=${id}`,
+        fail_url: `${base}/api/payment/fail?d=${id}`,
+        cancel_url: `${base}/api/payment/cancel?d=${id}`,
+        ipn_url: `${base}/api/payment/ipn?d=${id}`,
         product_name: (operationName ?? 'General relief fund').slice(0, 100),
         product_category: 'Donation',
         product_profile: 'non-physical-goods',
@@ -233,9 +245,10 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send({ donationId: id, transactionId, gatewayUrl });
   });
 
-  app.get('/api/donations/:id', async (request) => {
-    const { id } = z.object({ id: uuidSchema }).parse(request.params);
-    const row = await loadDonation(ctx, id);
+  app.get('/api/donations/:id', async (request, reply) => {
+    const row = await loadDonation(ctx, parseRef(request.params));
+    // A receipt changes when the payment settles; never serve a stale one.
+    reply.header('cache-control', 'no-store');
     return { donation: receipt(row.d, row.operationName) };
   });
 }
