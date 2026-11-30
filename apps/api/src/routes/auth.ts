@@ -89,6 +89,17 @@ function setRefreshCookie(ctx: AppContext, reply: FastifyReply, token: string): 
   });
 }
 
+/**
+ * Sign-up proof of the mobile number: a Firebase Phone Auth ID token for the same number, from an
+ * SMS one-time code confirmed in the last few minutes. Without it nobody can register a number
+ * they do not hold.
+ */
+async function requireVerifiedMobile(ctx: AppContext, idToken: string, mobile: string): Promise<Date> {
+  const proof = await ctx.phoneVerifier.verify(idToken);
+  if (proof.mobile !== mobile) throw badRequest('phone_mismatch');
+  return proof.verifiedAt;
+}
+
 async function mobileTaken(ctx: AppContext, mobile: string): Promise<boolean> {
   const [row] = await ctx.db.select({ id: appUser.id }).from(appUser).where(eq(appUser.mobileNumber, mobile));
   return !!row;
@@ -140,6 +151,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // UC01 Register Account
   app.post('/api/auth/register', strict, async (request, reply) => {
     const input = parse(registerAccountSchema, request.body);
+    const phoneVerifiedAt = await requireVerifiedMobile(ctx, input.phoneVerificationToken, input.mobile);
     if (await mobileTaken(ctx, input.mobile)) throw conflictError('mobile_registered');
     let role: Role = 'OPERATION_ADMINISTRATOR';
     let organisationId: string | null = null;
@@ -168,7 +180,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         action: 'account.registered',
         entityType: 'user',
         entityId: id,
-        details: { role },
+        details: { role, phoneVerifiedAt: phoneVerifiedAt.toISOString() },
       });
     });
     if (role === 'FIELD_VOLUNTEER') {
@@ -203,6 +215,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // UC03 Register Organisation (actor: unregistered visitor, C4)
   app.post('/api/auth/register-organisation', strict, async (request, reply) => {
     const input = parse(registerOrganisationSchema, request.body);
+    const phoneVerifiedAt = await requireVerifiedMobile(ctx, input.phoneVerificationToken, input.coordinator.mobile);
     const nameKey = input.organisation.name.trim().toLowerCase().replace(/\s+/g, ' ');
     const [existing] = await ctx.db
       .select({ name: organisation.name, status: organisation.status })
@@ -238,6 +251,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         action: 'organisation.registered',
         entityType: 'organisation',
         entityId: orgId,
+        details: { phoneVerifiedAt: phoneVerifiedAt.toISOString() },
       });
     });
     await notify(

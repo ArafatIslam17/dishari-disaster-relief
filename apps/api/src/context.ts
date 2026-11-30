@@ -1,6 +1,7 @@
 import type { AppConfig } from './config.js';
 import type { Db, DbHandle } from './db/client.js';
 import type { ServerCrypto } from './lib/crypto.js';
+import type { PhoneVerifier } from './services/firebase-phone.js';
 import type { PayoutRegistry } from './services/payouts.js';
 import type { PaymentGateway } from './services/sslcommerz.js';
 
@@ -19,6 +20,8 @@ export interface AppContext {
   payments: PaymentGateway | null;
   /** Outgoing payout providers (bank / MFS). Tests swap in fakes. */
   payouts: PayoutRegistry;
+  /** Checks Firebase Phone Auth ID tokens at sign-up. Tests swap in one keyed to a local signing key. */
+  phoneVerifier: PhoneVerifier;
 }
 
 export interface AuthInfo {

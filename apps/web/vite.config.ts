@@ -67,5 +67,15 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:4000', changeOrigin: true } },
   },
-  build: { target: 'es2020', sourcemap: true, chunkSizeWarningLimit: 900 },
+  build: {
+    target: 'es2020',
+    sourcemap: true,
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        // One named, lazily loaded chunk for the Firebase SDK (see workbox.globIgnores).
+        manualChunks: (id) => (/[\\/]node_modules[\\/](\.pnpm[\\/])?(@?firebase)/.test(id) ? 'firebase' : undefined),
+      },
+    },
+  },
 });

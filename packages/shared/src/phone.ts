@@ -15,6 +15,15 @@ export function normalisePhone(input: string): string | null {
   return BD_MOBILE_RE.test(digits) ? digits : null;
 }
 
+/**
+ * The E.164 form SMS providers expect: `01XXXXXXXXX` (or any input normalisePhone accepts) becomes
+ * `+8801XXXXXXXXX`. Returns null for a number that is not a Bangladeshi mobile.
+ */
+export function toE164Phone(input: string): string | null {
+  const n = normalisePhone(input);
+  return n ? `+880${n.slice(1)}` : null;
+}
+
 export function isValidPhone(input: string): boolean {
   return normalisePhone(input) !== null;
 }

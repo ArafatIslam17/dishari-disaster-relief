@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { generateKeyPair } from 'jose';
 import { uuidv7 } from '@relief/shared';
 import { readConfig } from '../src/config.js';
 import { query } from '../src/db/client.js';
@@ -23,14 +24,28 @@ describe('UC01 / FR01 register account', () => {
   });
   it('rejects an already registered mobile number (UC01 2.a)', async () => {
     const r = await w.client.call('POST', '/api/auth/register', {
-      body: { fullName: 'Someone', mobile: '01733333333', password: PASSWORD, kind: 'member', organisationId: w.orgA.id },
+      body: {
+        fullName: 'Someone',
+        mobile: '01733333333',
+        password: PASSWORD,
+        kind: 'member',
+        organisationId: w.orgA.id,
+        phoneVerificationToken: await env.phoneToken('01733333333'),
+      },
     });
     expect(r.status).toBe(409);
     expect(r.body.code).toBe('mobile_registered');
   });
   it('keeps the account pending and denies log-in with the status shown (UC02 3.a)', async () => {
     await w.client.call('POST', '/api/auth/register', {
-      body: { fullName: 'Pending Person', mobile: '01766666666', password: PASSWORD, kind: 'member', organisationId: w.orgA.id },
+      body: {
+        fullName: 'Pending Person',
+        mobile: '+880 1766-666666',
+        password: PASSWORD,
+        kind: 'member',
+        organisationId: w.orgA.id,
+        phoneVerificationToken: await env.phoneToken('01766666666'),
+      },
     });
     const r = await w.client.call('POST', '/api/auth/login', {
       body: { mobile: '01766666666', password: PASSWORD, device: { id: uuidv7(), label: 'x' } },
@@ -44,12 +59,73 @@ describe('UC01 / FR01 register account', () => {
   });
 });
 
+describe('sign-up OTP: Firebase phone verification', () => {
+  const MOBILE = '01755555501';
+  const register = async (phoneVerificationToken?: string, mobile = MOBILE) =>
+    w.client.call<{ code: string; details?: { reason?: string }; issues?: { path: string }[] }>('POST', '/api/auth/register', {
+      body: { fullName: 'Otp Person', mobile, password: PASSWORD, kind: 'operation_admin', phoneVerificationToken },
+    });
+  const created = async (mobile: string) =>
+    (await query<{ n: number }>(env.runtime.ctx.db, sql`select count(*)::int as n from app_user where mobile_number = ${mobile}`))[0]?.n;
+
+  it('refuses a sign-up with no verification token', async () => {
+    const r = await register(undefined);
+    expect(r.status).toBe(400);
+    expect(r.body.issues?.map((i) => i.path)).toContain('phoneVerificationToken');
+  });
+  it('refuses a token that proves a different number', async () => {
+    const r = await register(await env.phoneToken('01755555599'));
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe('phone_mismatch');
+  });
+  it('refuses a token not signed by Google’s keys', async () => {
+    const { privateKey } = await generateKeyPair('RS256');
+    const r = await register(await env.phoneToken(MOBILE, { key: privateKey }));
+    expect(r.status).toBe(401);
+    expect(r.body.code).toBe('phone_verification_invalid');
+  });
+  it.each([
+    ['another Firebase project (audience)', { aud: 'someone-else' }],
+    ['another issuer', { iss: 'https://securetoken.google.com/someone-else' }],
+    ['a non-phone sign-in', { firebase: { sign_in_provider: 'password' } }],
+    ['no phone number', { phone_number: undefined }],
+    ['an empty subject', { sub: '' }],
+  ])('refuses a token from %s', async (_label, claims) => {
+    const r = await register(await env.phoneToken(MOBILE, { claims }));
+    expect(r.status).toBe(401);
+    expect(r.body.code).toBe('phone_verification_invalid');
+  });
+  it('refuses an OTP confirmed more than 10 minutes ago', async () => {
+    const r = await register(await env.phoneToken(MOBILE, { authAgeSeconds: 11 * 60 }));
+    expect(r.status).toBe(401);
+    expect(r.body.code).toBe('phone_verification_expired');
+  });
+  it('creates nothing on any refusal, then registers with a fresh token for the same number', async () => {
+    expect(await created(MOBILE)).toBe(0);
+    const r = await register(await env.phoneToken(MOBILE), '+8801755555501');
+    expect(r.status).toBe(201);
+    expect(await created(MOBILE)).toBe(1);
+  });
+  it('guards organisation sign-up the same way (coordinator number)', async () => {
+    const r = await w.client.call('POST', '/api/auth/register-organisation', {
+      body: {
+        organisation: { name: 'Otp Org', orgType: 'other', contactName: 'Otp Person', contactPhone: '01755555502' },
+        coordinator: { fullName: 'Otp Lead', mobile: '01755555502', password: PASSWORD },
+        phoneVerificationToken: await env.phoneToken('01755555503'),
+      },
+    });
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe('phone_mismatch');
+  });
+});
+
 describe('UC03/UC04 organisation registration and approval', () => {
   it('rejects a duplicate organisation name and shows the existing one (UC03 4.a)', async () => {
     const r = await w.client.call<{ code: string; details: { name: string } }>('POST', '/api/auth/register-organisation', {
       body: {
         organisation: { name: 'shapla  relief team', orgType: 'ngo', contactName: 'Some One', contactPhone: '01799999999' },
         coordinator: { fullName: 'Coord', mobile: '01799999999', password: PASSWORD },
+        phoneVerificationToken: await env.phoneToken('01799999999'),
       },
     });
     expect(r.status).toBe(409);
@@ -60,6 +136,7 @@ describe('UC03/UC04 organisation registration and approval', () => {
       body: {
         organisation: { name: 'Ghost Org', orgType: 'other', contactName: 'Ghost Person', contactPhone: '01798888888' },
         coordinator: { fullName: 'Ghost Lead', mobile: '01798888888', password: PASSWORD },
+        phoneVerificationToken: await env.phoneToken('01798888888'),
       },
     });
     const orgs = await w.client.call<{ organisations: { id: string; name: string }[] }>('GET', '/api/admin/organisations?status=pending', { session: w.sysadmin });
@@ -246,8 +323,10 @@ describe('UC02 / NFR02 / C2 lockout', () => {
 });
 
 describe('Account approval hierarchy', () => {
-  const register = (fullName: string, mobile: string, kind: 'member' | 'operation_admin', organisationId?: string) =>
-    w.client.call('POST', '/api/auth/register', { body: { fullName, mobile, password: PASSWORD, kind, organisationId } });
+  const register = async (fullName: string, mobile: string, kind: 'member' | 'operation_admin', organisationId?: string) =>
+    w.client.call('POST', '/api/auth/register', {
+      body: { fullName, mobile, password: PASSWORD, kind, organisationId, phoneVerificationToken: await env.phoneToken(mobile) },
+    });
   // Earlier tests advance the clock past the access-token lifetime, so log in afresh.
   const s = {} as Record<'sys' | 'oa' | 'coordA' | 'coordB', Session>;
   beforeAll(async () => {

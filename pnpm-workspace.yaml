@@ -3,6 +3,8 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: true
+  "@firebase/util": false
+  protobufjs: false
 minimumReleaseAgeExclude:
   - pdfkit@0.21.0
   - lucide-react@1.77.0

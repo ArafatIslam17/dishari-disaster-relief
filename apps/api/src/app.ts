@@ -52,12 +52,15 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        // Sign-up OTP: Firebase Phone Auth loads Google reCAPTCHA (script + iframe) and calls the
+        // Identity Toolkit API from the browser.
+        scriptSrc: ["'self'", 'https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/', 'https://apis.google.com'],
+        frameSrc: ['https://www.google.com/recaptcha/', 'https://recaptcha.google.com', `https://${ctx.config.FIREBASE_PROJECT_ID}.firebaseapp.com`],
         styleSrc: ["'self'"],
         // Map tiles for the live operation map (OpenStreetMap, no API key).
         imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
         fontSrc: ["'self'"],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com', 'https://www.google.com/recaptcha/'],
         workerSrc: ["'self'"],
         manifestSrc: ["'self'"],
         objectSrc: ["'none'"],

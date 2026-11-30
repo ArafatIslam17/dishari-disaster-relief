@@ -2,11 +2,13 @@ import { useDeferredValue, useEffect, useId, useState, type FormEvent, type Keyb
 import { useTranslation } from 'react-i18next';
 import { Link, isRouteErrorResponse, useNavigate, useParams, useRouteError } from 'react-router';
 import { ArrowRight, Building2, Check, ChevronDown, ChevronRight, HandCoins, LockKeyhole, LogIn, ScanEye, Search, ShieldCheck, TriangleAlert, UserPlus, WifiOff } from 'lucide-react';
-import { normalisePhone } from '@relief/shared';
-import { api } from '../api/client';
+import { normalisePhone, registerAccountDetailsSchema, registerOrganisationDetailsSchema, toE164Phone } from '@relief/shared';
+import { ApiError, api } from '../api/client';
 import { useSession } from '../auth/session';
 import { UnlockError, localStore } from '../local/store';
 import { homePath } from '../router-paths';
+import { PROOF_REFUSED, localIssues } from '../auth/otp';
+import { OtpPanel, usePhoneOtp, type PhoneOtp } from '../ui/phone-otp';
 import { Brand, Empty, LangSwitch, Notice, PinPad, SelectField, TextField, ThemeToggle, issuesOf, useApiData, useConfirm, useErrorText, useIssueText, useToast } from '../ui/kit';
 
 /** What the platform does, in three short lines on the public aside. */
@@ -331,36 +333,55 @@ function OrgCombobox({ value, onChange, error, lang }: { value: string; onChange
   );
 }
 
-export function RegisterPage() {
-  const { t, i18n } = useTranslation();
+/**
+ * The sign-up submit flow shared by both registration pages. First press: check the form on the
+ * phone, then text a one-time code to the number. Second press: confirm the code with Firebase and
+ * send the resulting ID token with the form; the API verifies it before creating the account.
+ */
+function useOtpSignUp<T>({
+  schema,
+  mobileOf,
+  post,
+  onDone,
+}: {
+  schema: { safeParse(v: T): { success: boolean; error?: { issues: readonly { path: readonly PropertyKey[]; message: string }[] } } };
+  mobileOf(v: T): string;
+  post(v: T, phoneVerificationToken: string): Promise<unknown>;
+  onDone(): void;
+}) {
+  const { t } = useTranslation();
   const errorText = useErrorText();
-  const issueText = useIssueText();
-  const [form, setForm] = useState({ fullName: '', mobile: '', password: '', kind: 'member', organisationId: '' });
+  const otp = usePhoneOtp();
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (values: T) => {
     setError(null);
-    setIssues({});
     if (!navigator.onLine) {
       setError(t('errors.network')); // UC01 1.a
       return;
     }
+    if (otp.phase === 'idle') {
+      const check = schema.safeParse(values);
+      if (!check.success) {
+        setIssues(localIssues(check.error?.issues ?? []));
+        setError(t('errors.validation_failed'));
+        return;
+      }
+      setIssues({});
+      const e164 = toE164Phone(mobileOf(values));
+      if (e164) await otp.send(e164);
+      return;
+    }
     setBusy(true);
     try {
-      await api.post('/api/auth/register', {
-        fullName: form.fullName,
-        mobile: form.mobile,
-        password: form.password,
-        kind: form.kind,
-        organisationId: form.kind === 'member' ? form.organisationId || undefined : undefined,
-      });
-      setDone(true);
+      const token = await otp.verify();
+      if (!token) return;
+      await post(values, token);
+      onDone();
     } catch (err) {
+      if (err instanceof ApiError && PROOF_REFUSED.has(err.code)) otp.reset();
       setIssues(issuesOf(err));
       setError(errorText(err));
     } finally {
@@ -368,23 +389,79 @@ export function RegisterPage() {
     }
   };
 
+  const working = busy || otp.phase === 'sending' || otp.phase === 'verifying';
+  const label = (createLabel: string) =>
+    otp.phase === 'idle' ? t('otp.send') : otp.phase === 'sending' ? t('otp.sending') : working ? t('otp.verifying') : createLabel;
+  return { otp, issues, error, working, label, submit };
+}
+
+/** Mobile number input for sign-up: tidies to 01XXXXXXXXX on blur; a new number drops the old code. */
+function SignUpMobileField({ value, onChange, error, otp, name }: { value: string; onChange(v: string): void; error?: string; otp: PhoneOtp; name: string }) {
+  const { t } = useTranslation();
+  return (
+    <TextField
+      label={t('common.mobile')}
+      name={name}
+      type="tel"
+      inputMode="tel"
+      value={value}
+      placeholder="01XXXXXXXXX"
+      onChange={(e) => {
+        onChange(e.target.value);
+        if (otp.phase !== 'idle') otp.reset();
+      }}
+      onBlur={(e) => {
+        const n = normalisePhone(e.target.value);
+        if (n && n !== e.target.value) onChange(n);
+      }}
+      autoComplete="tel"
+      spellCheck={false}
+      help={t('otp.mobileHelp')}
+      error={error}
+      readOnly={otp.phase === 'sending' || otp.phase === 'verifying'}
+    />
+  );
+}
+
+const focusField = (name: string) => () => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.focus();
+
+export function RegisterPage() {
+  const { t, i18n } = useTranslation();
+  const issueText = useIssueText();
+  const [form, setForm] = useState({ fullName: '', mobile: '', password: '', kind: 'member', organisationId: '' });
+  const [done, setDone] = useState(false);
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
+  const values = () => ({
+    fullName: form.fullName,
+    mobile: form.mobile,
+    password: form.password,
+    kind: form.kind as 'member' | 'operation_admin',
+    organisationId: form.kind === 'member' ? form.organisationId || undefined : undefined,
+  });
+  const { otp, issues, error, working, label, submit } = useOtpSignUp<ReturnType<typeof values>>({
+    schema: registerAccountDetailsSchema,
+    mobileOf: (v) => v.mobile,
+    post: (v, phoneVerificationToken) => api.post('/api/auth/register', { ...v, phoneVerificationToken }),
+    onDone: () => setDone(true),
+  });
+  const changeNumber = () => {
+    otp.reset();
+    focusField('mobile')();
+  };
+
   if (done) return <Done title={t('auth.registerTitle')} text={t(form.kind === 'member' ? 'auth.submittedMember' : 'auth.submittedOpAdmin')} />;
   return (
     <PublicFrame title={t('auth.registerTitle')} lead={t('auth.registerIntro')}>
       {error && <Notice tone="error">{error}</Notice>}
-      <form onSubmit={submit} noValidate>
+      <form
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          void submit(values());
+        }}
+        noValidate
+      >
         <TextField label={t('auth.fullName')} name="name" value={form.fullName} onChange={set('fullName')} autoComplete="name" error={issueText(issues.fullName)} />
-        <TextField
-          label={t('common.mobile')}
-          name="mobile"
-          type="tel"
-          inputMode="tel"
-          value={form.mobile}
-          onChange={set('mobile')}
-          autoComplete="tel"
-          spellCheck={false}
-          error={issueText(issues.mobile)}
-        />
+        <SignUpMobileField name="mobile" value={form.mobile} onChange={(mobile) => setForm((f) => ({ ...f, mobile }))} error={issueText(issues.mobile)} otp={otp} />
         <TextField
           label={t('auth.password')}
           name="new-password"
@@ -410,8 +487,9 @@ export function RegisterPage() {
         {form.kind === 'member' && (
           <OrgCombobox value={form.organisationId} onChange={(id) => setForm((f) => ({ ...f, organisationId: id }))} error={issueText(issues.organisationId)} lang={i18n.language} />
         )}
-        <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy}>
-          {t('auth.registerAccount')}
+        <OtpPanel otp={otp} onChangeNumber={changeNumber} />
+        <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={working} aria-busy={working || undefined}>
+          {label(t('otp.verifyCreate'))}
         </button>
       </form>
       <div className="public-links">
@@ -425,29 +503,19 @@ export function RegisterPage() {
 
 export function RegisterOrganisationPage() {
   const { t } = useTranslation();
-  const errorText = useErrorText();
   const issueText = useIssueText();
   const [org, setOrg] = useState({ name: '', nameBn: '', orgType: 'volunteer_group', contactName: '', contactPhone: '', contactEmail: '' });
   const [coord, setCoord] = useState({ fullName: '', mobile: '', password: '' });
-  const [issues, setIssues] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setIssues({});
-    setBusy(true);
-    try {
-      await api.post('/api/auth/register-organisation', { organisation: org, coordinator: coord });
-      setDone(true);
-    } catch (err) {
-      setIssues(issuesOf(err));
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+  const { otp, issues, error, working, label, submit } = useOtpSignUp<{ organisation: typeof org; coordinator: typeof coord }>({
+    schema: registerOrganisationDetailsSchema,
+    mobileOf: (v) => v.coordinator.mobile,
+    post: (v, phoneVerificationToken) => api.post('/api/auth/register-organisation', { ...v, phoneVerificationToken }),
+    onDone: () => setDone(true),
+  });
+  const changeNumber = () => {
+    otp.reset();
+    focusField('coordinator-mobile')();
   };
   if (done) return <Done title={t('auth.registerOrgTitle')} text={t('auth.submittedOrg')} />;
   const o = (k: keyof typeof org) => (e: { target: { value: string } }) => setOrg({ ...org, [k]: e.target.value });
@@ -455,7 +523,13 @@ export function RegisterOrganisationPage() {
   return (
     <PublicFrame title={t('auth.registerOrgTitle')} lead={t('auth.registerOrgIntro')}>
       {error && <Notice tone="error">{error}</Notice>}
-      <form onSubmit={submit} noValidate>
+      <form
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          void submit({ organisation: org, coordinator: coord });
+        }}
+        noValidate
+      >
         <div className="form-section">
           <h2 className="menu-group-title">{t('auth.orgDetails')}</h2>
           <TextField label={t('auth.orgName')} value={org.name} onChange={o('name')} error={issueText(issues['organisation.name'])} autoComplete="organization" />
@@ -490,15 +564,12 @@ export function RegisterOrganisationPage() {
         <div className="form-section">
           <h2 className="menu-group-title">{t('auth.yourAccount')}</h2>
           <TextField label={t('auth.fullName')} value={coord.fullName} onChange={c('fullName')} error={issueText(issues['coordinator.fullName'])} autoComplete="name" />
-          <TextField
-            label={t('common.mobile')}
-            type="tel"
-            inputMode="tel"
+          <SignUpMobileField
+            name="coordinator-mobile"
             value={coord.mobile}
-            onChange={c('mobile')}
+            onChange={(mobile) => setCoord((v) => ({ ...v, mobile }))}
             error={issueText(issues['coordinator.mobile'])}
-            autoComplete="tel"
-            spellCheck={false}
+            otp={otp}
           />
           <TextField
             label={t('auth.password')}
@@ -510,8 +581,9 @@ export function RegisterOrganisationPage() {
             error={issueText(issues['coordinator.password'])}
           />
         </div>
-        <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy}>
-          {t('auth.registerOrg')}
+        <OtpPanel otp={otp} onChangeNumber={changeNumber} />
+        <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={working} aria-busy={working || undefined}>
+          {label(t('otp.verifyRegisterOrg'))}
         </button>
       </form>
       <div className="public-links">

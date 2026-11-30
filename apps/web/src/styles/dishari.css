@@ -3496,3 +3496,56 @@ dialog.sheet-wide {
     line-height: 1.15;
   }
 }
+
+/* ---------- sign-up OTP (register pages) ---------- */
+/* Host for Firebase's invisible reCAPTCHA; the badge it renders positions itself. */
+.otp-recaptcha:empty {
+  display: none;
+}
+.otp-panel {
+  display: grid;
+  gap: var(--s3);
+  margin-block: var(--s2) var(--s4);
+  padding: var(--s4);
+  border: 1px solid var(--card-line);
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.otp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.otp-head p {
+  margin: 0;
+}
+.otp-head .menu-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+.otp-code input {
+  max-width: 14rem;
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+.otp-code input::placeholder {
+  letter-spacing: 0.4em;
+}
+.otp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.otp-actions .help {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}

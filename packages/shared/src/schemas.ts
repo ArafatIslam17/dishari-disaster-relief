@@ -56,21 +56,30 @@ export type Gps = z.infer<typeof gpsSchema>;
 // ---------- accounts & organisations ----------
 export const ORG_TYPES = ['ngo', 'volunteer_group', 'community', 'other'] as const;
 
-export const registerAccountSchema = z
-  .object({
-    fullName: personNameSchema,
-    mobile: phoneSchema,
-    password: passwordSchema,
-    kind: z.enum(['member', 'operation_admin']),
-    organisationId: uuidSchema.optional(),
-  })
-  .refine((v) => v.kind !== 'member' || !!v.organisationId, {
-    path: ['organisationId'],
-    message: 'organisation_required',
-  });
+/**
+ * A Firebase ID token proving the caller just confirmed an SMS one-time code for their mobile
+ * number. The server verifies its signature, project, age and phone_number claim.
+ */
+export const phoneVerificationTokenSchema = z.string().trim().min(20, 'phone_not_verified').max(4096);
+
+const registerAccountFields = z.object({
+  fullName: personNameSchema,
+  mobile: phoneSchema,
+  password: passwordSchema,
+  kind: z.enum(['member', 'operation_admin']),
+  organisationId: uuidSchema.optional(),
+});
+const memberHasOrganisation = (v: { kind: string; organisationId?: string }) => v.kind !== 'member' || !!v.organisationId;
+const organisationRequired = { path: ['organisationId'], message: 'organisation_required' };
+
+/** The sign-up form before the OTP step (checked on the phone before an SMS is sent). */
+export const registerAccountDetailsSchema = registerAccountFields.refine(memberHasOrganisation, organisationRequired);
+export const registerAccountSchema = registerAccountFields
+  .extend({ phoneVerificationToken: phoneVerificationTokenSchema })
+  .refine(memberHasOrganisation, organisationRequired);
 export type RegisterAccountInput = z.input<typeof registerAccountSchema>;
 
-export const registerOrganisationSchema = z.object({
+export const registerOrganisationDetailsSchema = z.object({
   organisation: z.object({
     name: z.string().trim().min(2).max(100),
     nameBn: optionalBangla,
@@ -84,6 +93,10 @@ export const registerOrganisationSchema = z.object({
     mobile: phoneSchema,
     password: passwordSchema,
   }),
+});
+/** The coordinator's mobile number is OTP-verified like any other sign-up. */
+export const registerOrganisationSchema = registerOrganisationDetailsSchema.extend({
+  phoneVerificationToken: phoneVerificationTokenSchema,
 });
 export type RegisterOrganisationInput = z.input<typeof registerOrganisationSchema>;
 

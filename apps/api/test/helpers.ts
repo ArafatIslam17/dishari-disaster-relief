@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import pg from 'pg';
-import { uuidv7, type Role } from '@relief/shared';
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
+import { toE164Phone, uuidv7, type Role } from '@relief/shared';
+import { createFirebasePhoneVerifier } from '../src/services/firebase-phone.js';
 import { buildApp } from '../src/app.js';
 import { createRuntime, type Runtime } from '../src/bootstrap.js';
 import { loadEnvFile, readConfig } from '../src/config.js';
@@ -40,7 +42,40 @@ export interface TestEnv {
   engine: string;
   /** Moves the injectable clock forward. */
   advance(ms: number): void;
+  /**
+   * A Firebase-shaped ID token for `mobile`, as the browser holds after confirming the SMS code.
+   * Signed by a local test key the test runtime's phone verifier trusts in place of Google's.
+   */
+  phoneToken(mobile: string, overrides?: { claims?: Record<string, unknown>; key?: Parameters<SignJWT['sign']>[0]; authAgeSeconds?: number }): Promise<string>;
   close(): Promise<void>;
+}
+
+export const TEST_FIREBASE_PROJECT = 'dishari-auth';
+
+/** Stands in for Google's securetoken key set: one RS256 key with a kid, like Google's. */
+async function createPhoneTokenSigner(now: () => Date) {
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'test-key-1', alg: 'RS256', use: 'sig' };
+  const keys = createLocalJWKSet({ keys: [jwk] });
+  const sign: TestEnv['phoneToken'] = async (mobile, overrides = {}) => {
+    const nowSeconds = Math.floor(now().getTime() / 1000);
+    const authTime = nowSeconds - (overrides.authAgeSeconds ?? 5);
+    const e164 = toE164Phone(mobile) ?? mobile;
+    return new SignJWT({
+      iss: `https://securetoken.google.com/${TEST_FIREBASE_PROJECT}`,
+      aud: TEST_FIREBASE_PROJECT,
+      sub: `firebase-uid-${mobile}`,
+      iat: authTime,
+      exp: authTime + 3600,
+      auth_time: authTime,
+      phone_number: e164,
+      firebase: { identities: { phone: [e164] }, sign_in_provider: 'phone' },
+      ...overrides.claims,
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+      .sign(overrides.key ?? privateKey);
+  };
+  return { keys, sign };
 }
 
 export async function createTestEnv(): Promise<TestEnv> {
@@ -57,7 +92,10 @@ export async function createTestEnv(): Promise<TestEnv> {
     BACKUP_DAILY: 'false',
   });
   const clock = { t: Date.parse('2026-08-24T06:00:00Z') };
-  const runtime = await createRuntime(config, { now: () => new Date(clock.t) });
+  const now = () => new Date(clock.t);
+  const runtime = await createRuntime(config, { now });
+  const signer = await createPhoneTokenSigner(now);
+  runtime.ctx.phoneVerifier = createFirebasePhoneVerifier(TEST_FIREBASE_PROJECT, { now, keys: signer.keys });
   await runMigrations(runtime.ctx.handle);
   const app = await buildApp(runtime.ctx);
   await app.ready();
@@ -69,6 +107,7 @@ export async function createTestEnv(): Promise<TestEnv> {
     advance: (ms) => {
       clock.t += ms;
     },
+    phoneToken: signer.sign,
     close: async () => {
       await app.close();
       await runtime.close();
@@ -182,7 +221,13 @@ export async function buildWorld(env: TestEnv): Promise<World> {
   // Operation administrator registers and is approved by the System Administrator (C3).
   expectOk(
     await client.call('POST', '/api/auth/register', {
-      body: { fullName: 'Op Admin', mobile: '01711111111', password: PASSWORD, kind: 'operation_admin' },
+      body: {
+        fullName: 'Op Admin',
+        mobile: '01711111111',
+        password: PASSWORD,
+        kind: 'operation_admin',
+        phoneVerificationToken: await env.phoneToken('01711111111'),
+      },
     }),
     201,
   );
@@ -217,6 +262,7 @@ export async function buildWorld(env: TestEnv): Promise<World> {
         body: {
           organisation: { name, orgType: 'volunteer_group', contactName: 'Contact Person', contactPhone: coordMobile },
           coordinator: { fullName: `${name} Lead`, mobile: coordMobile, password: PASSWORD },
+          phoneVerificationToken: await env.phoneToken(coordMobile),
         },
       }),
       201,
@@ -231,7 +277,14 @@ export async function buildWorld(env: TestEnv): Promise<World> {
     for (const m of volunteerMobiles) {
       expectOk(
         await client.call('POST', '/api/auth/register', {
-          body: { fullName: `Volunteer ${m.slice(-3)}`, mobile: m, password: PASSWORD, kind: 'member', organisationId: orgId },
+          body: {
+            fullName: `Volunteer ${m.slice(-3)}`,
+            mobile: m,
+            password: PASSWORD,
+            kind: 'member',
+            organisationId: orgId,
+            phoneVerificationToken: await env.phoneToken(m),
+          },
         }),
         201,
       );

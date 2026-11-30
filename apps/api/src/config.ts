@@ -64,6 +64,15 @@ const envSchema = z.object({
   /** Serve the built PWA from the API (single origin in production). */
   WEB_DIST: z.string().optional(),
   RATE_LIMIT_MAX: z.coerce.number().int().min(10).default(600),
+  /**
+   * Firebase project whose Phone Auth ID tokens prove a sign-up's mobile number (audience and
+   * issuer check). Every registration needs one; there is no switch to turn the OTP off.
+   */
+  FIREBASE_PROJECT_ID: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || 'dishari-auth')
+    .pipe(z.string().regex(/^[a-z0-9-]{4,40}$/, 'must be a Firebase project id such as dishari-auth')),
   /** SSLCommerz store credentials. Without both, donations answer 503 payment_gateway_unconfigured. */
   SSLCOMMERZ_STORE_ID: optionalText,
   SSLCOMMERZ_STORE_PASSWORD: optionalText,
