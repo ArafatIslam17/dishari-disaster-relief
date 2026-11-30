@@ -82,3 +82,24 @@ export function formatDateTime(iso: string | Date): string {
     minute: '2-digit',
   }).format(d);
 }
+
+/**
+ * Exact money from integer paisa (the ledger's unit): "৳1,250.50". Integer arithmetic only; the
+ * taka and paisa parts are formatted separately so no floating-point value ever represents money.
+ */
+export function formatPaisa(paisa: number): string {
+  const negative = paisa < 0;
+  const abs = Math.abs(Math.trunc(paisa));
+  const taka = Math.floor(abs / 100);
+  const fraction = abs % 100;
+  const locale = i18next.language === 'bn' ? 'bn-BD' : 'en-GB';
+  const whole = new Intl.NumberFormat(locale).format(taka);
+  const cents = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false }).format(fraction);
+  return `${negative ? '−' : ''}৳${whole}.${cents}`;
+}
+
+/** A calendar date (YYYY-MM-DD or ISO) in the active language, without the time. */
+export function formatDate(iso: string | Date): string {
+  const d = typeof iso === 'string' ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso) : iso;
+  return new Intl.DateTimeFormat(i18next.language === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+}

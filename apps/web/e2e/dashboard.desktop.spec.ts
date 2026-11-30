@@ -54,7 +54,8 @@ test('Scenario 6: check area coverage and send an unserved list to a field devic
   await expect(page.locator('.chip-partly_served').first()).toBeVisible();
   await expectAccessible(page);
   await shot(page, 'coverage');
-  await page.getByLabel('Upazila').selectOption('Feni Sadar');
+  await page.getByRole('combobox', { name: 'Upazila' }).click();
+  await page.getByRole('option', { name: 'Feni Sadar', exact: true }).click();
   await expect(page).toHaveURL(/upazila=Feni/);
   await page.getByRole('link', { name: 'Unserved households' }).first().click();
   await expect(page.getByRole('heading', { name: 'Unserved households' })).toBeVisible();
@@ -91,6 +92,9 @@ test('Observer sees area-level figures and gets a report without personal data',
 
 test('Operation administrator: setup, join requests, audit trail and reports', async ({ page }) => {
   await login(page, ACCOUNTS.opadmin);
+  // Every dashboard role lands on live coverage first.
+  await expect(page).toHaveURL(/\/app\/coverage/);
+  await page.getByRole('link', { name: 'Operations', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Operations', exact: true })).toBeVisible();
   await shot(page, 'operations');
   await page.getByRole('link', { name: /Feni Flash Flood 2024/ }).click();
@@ -127,6 +131,8 @@ test('Coordinator approves a new volunteer; System Administrator approves an org
   await page.getByRole('button', { name: 'Log out' }).click();
 
   await login(page, ACCOUNTS.admin);
+  await expect(page).toHaveURL(/\/app\/coverage/);
+  await page.getByRole('link', { name: 'Organisations' }).click();
   await expect(page.getByRole('heading', { name: 'Organisations' })).toBeVisible();
   await expect(page.getByText('Meghna Flood Response')).toBeVisible();
   await shot(page, 'admin-organisations');

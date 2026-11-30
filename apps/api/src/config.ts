@@ -69,6 +69,18 @@ const envSchema = z.object({
   SSLCOMMERZ_STORE_PASSWORD: optionalText,
   /** false: sandbox.sslcommerz.com (test cards, no real money); true: securepay.sslcommerz.com. */
   SSLCOMMERZ_IS_LIVE: flag('false'),
+  /**
+   * Relief fund withdrawals at or above this amount (whole BDT) need a second person's approval
+   * (maker-checker). 0 means every withdrawal needs one; that is the default.
+   */
+  FINANCE_APPROVAL_THRESHOLD_BDT: z.coerce.number().int().min(0).default(0),
+  /** Largest single withdrawal in whole BDT. */
+  FINANCE_MAX_WITHDRAWAL_BDT: z.coerce.number().int().min(1).default(5_000_000),
+  /** Simulated payout provider (moves no money). Default: on outside production, off in production. */
+  PAYOUT_SANDBOX: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
 });
 
 export type AppConfig = Omit<z.infer<typeof envSchema>, 'CORS_ALLOW_TUNNELS'> & { CORS_ALLOW_TUNNELS: boolean };

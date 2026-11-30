@@ -64,6 +64,8 @@ test('F12: at 390 px the coverage table stacks into labelled rows and nothing sc
 
 test('F43: removing an area asks for confirmation first', async ({ page }) => {
   await login(page, ACCOUNTS.opadmin);
+  // Every role lands on Coverage first (§6); Operations is one click away in the sidebar.
+  await page.getByRole('link', { name: 'Operations', exact: true }).click();
   await page.getByRole('link', { name: /Feni Flash Flood 2024/ }).click();
   await expect(page.getByRole('heading', { name: 'Areas', exact: true })).toBeVisible();
   const rows = page.getByRole('region', { name: 'Areas table' }).locator('tbody tr');

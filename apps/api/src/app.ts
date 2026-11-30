@@ -16,6 +16,7 @@ import { auditRoutes } from './routes/audit.js';
 import { authRoutes } from './routes/auth.js';
 import { coverageRoutes } from './routes/coverage.js';
 import { donationRoutes } from './routes/donations.js';
+import { financeRoutes } from './routes/finance.js';
 import { publicRoutes } from './routes/public.js';
 import { householdRoutes } from './routes/households.js';
 import { memberRoutes } from './routes/members.js';
@@ -126,6 +127,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   await app.register(reportRoutes);
   await app.register(donationRoutes);
   await app.register(paymentRoutes);
+  await app.register(financeRoutes);
   await app.register(publicRoutes);
 
   // Production: serve the built PWA from the same origin (strict CORS, one HTTPS endpoint).

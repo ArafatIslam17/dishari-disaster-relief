@@ -2,36 +2,16 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
-  Archive,
   Bell,
-  Building2,
-  ClipboardList,
-  Copy,
-  FileText,
-  GitCompareArrows,
-  Home,
-  HandCoins,
-  LayoutDashboard,
-  ListChecks,
   LogIn,
   LogOut,
-  Map as MapIcon,
   Menu,
-  RefreshCw,
-  Search,
   Settings as SettingsIcon,
-  ShieldAlert,
   Smartphone,
-  Tags,
-  UserCheck,
-  UserCog,
-  UserPlus,
-  Users,
   UserRound,
   Wifi,
   WifiOff,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@relief/shared';
 import { api } from './api/client';
@@ -40,6 +20,8 @@ import { formatNumber, formatShortTime } from './i18n';
 import { syncManager } from './local/sync';
 import { Brand, LangSwitch, StatusMark, ThemeToggle, useApiData, type MarkKind } from './ui/kit';
 import { useActiveIndicator, usePresence, useScrollReveal } from './ui/motion';
+import { Select } from './ui/select';
+import { DASHBOARD_NAV, FIELD_NAV, NAV_GROUPS, PORTAL_NAV, navFor, type NavEntry, type QueueKey } from './nav';
 
 // ---------- field app shell ----------
 export function useSyncStatus() {
@@ -204,41 +186,37 @@ function ProfileMenu({ pending }: { pending: number }) {
 
 function FieldBottomBar({ pending }: { pending: number }) {
   const { t, i18n } = useTranslation();
+  const { role } = useSession();
   const { pathname } = useLocation();
   const barRef = useRef<HTMLElement>(null);
   useActiveIndicator(barRef, 'a[aria-current="page"] .nav-pill', [pathname, i18n.language]);
   return (
     <nav className="bottom-bar" aria-label={t('nav.fieldMenu')} ref={barRef}>
       <span className="bar-indicator" aria-hidden />
-      <NavLink to="/field" end viewTransition>
-        <span className="nav-pill">
-          <Home size={22} aria-hidden />
-        </span>
-        {t('nav.home')}
-      </NavLink>
-      <NavLink to="/field/search" viewTransition>
-        <span className="nav-pill">
-          <Search size={22} aria-hidden />
-        </span>
-        {t('nav.search')}
-      </NavLink>
-      <NavLink to="/field/households/new" viewTransition>
-        <span className="nav-pill">
-          <UserPlus size={22} aria-hidden />
-        </span>
-        {t('nav.newHousehold')}
-      </NavLink>
-      <NavLink to="/field/sync" viewTransition aria-label={pending > 0 ? `${t('nav.sync')}, ${t('status.pending', { count: pending })}` : undefined}>
-        <span className="nav-pill">
-          <RefreshCw size={22} aria-hidden />
-          {pending > 0 && (
-            <span className="badge-count nav-badge" aria-hidden>
-              {formatNumber(pending)}
+      {navFor(FIELD_NAV, role).map(({ to, label, icon: Icon, end, group }) => {
+        const isSync = to === '/field/sync';
+        const isDonate = group === 'donate';
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            viewTransition={!isDonate}
+            className={isDonate ? 'bar-donate' : undefined}
+            aria-label={isSync && pending > 0 ? `${t('nav.sync')}, ${t('status.pending', { count: pending })}` : undefined}
+          >
+            <span className="nav-pill">
+              <Icon size={22} aria-hidden />
+              {isSync && pending > 0 && (
+                <span className="badge-count nav-badge" aria-hidden>
+                  {formatNumber(pending)}
+                </span>
+              )}
             </span>
-          )}
-        </span>
-        {t('nav.sync')}
-      </NavLink>
+            {t(label)}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 }
@@ -319,22 +297,11 @@ function initials(name: string | undefined): string {
     .toUpperCase();
 }
 
-type QueueKey = 'conflicts' | 'duplicates' | 'flags';
-interface NavItem {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  roles: Role[];
-  group: 'main' | 'review' | 'setup' | 'admin';
-  queue?: QueueKey;
-}
-
-const GC: Role = 'GROUP_COORDINATOR';
-const OA: Role = 'OPERATION_ADMINISTRATOR';
-const SA: Role = 'SYSTEM_ADMINISTRATOR';
-const OB: Role = 'OBSERVER';
 
 /** Open review items per queue, so the rail shows where decisions wait (UI audit F41). */
+const GC: Role = 'GROUP_COORDINATOR';
+const OA: Role = 'OPERATION_ADMINISTRATOR';
+
 export function useQueueCounts(role: Role | null, operationId: string | undefined, path: string) {
   return useApiData(
     async (signal): Promise<Partial<Record<QueueKey, number>>> => {
@@ -411,18 +378,15 @@ function OperationSelect() {
   return (
     <div className="op-select" data-status={current?.status ?? 'none'}>
       <span className="op-dot" aria-hidden />
-      <label htmlFor="op-select" className="visually-hidden">
-        {t('nav.operation')}
-      </label>
       {usable.length > 0 ? (
-        <select id="op-select" value={current?.id ?? ''} onChange={(e) => select(e.target.value)}>
-          {usable.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-              {o.status === 'closed' ? ` (${t('statuses.closed')})` : ''}
-            </option>
-          ))}
-        </select>
+        <Select
+          id="op-select"
+          variant="pill"
+          aria-label={t('nav.operation')}
+          value={current?.id ?? ''}
+          onChange={select}
+          options={usable.map((o) => ({ value: o.id, label: `${o.name}${o.status === 'closed' ? ` (${t('statuses.closed')})` : ''}` }))}
+        />
       ) : (
         <span className="muted small">{t('nav.noOperation')}</span>
       )}
@@ -446,14 +410,29 @@ function useDashMotion() {
   return { sectionsRef, mainRef };
 }
 
+/** The last sidebar group: "Donate now" as the premium CTA, separated from the working sections. */
+function DonateNavGroup({ entries, caption }: { entries: readonly NavEntry[]; caption?: string }) {
+  const { t } = useTranslation();
+  const donate = entries.filter((e) => e.group === 'donate');
+  if (donate.length === 0) return null;
+  return (
+    <div className="nav-donate-group">
+      {caption && <p className="nav-donate-caption">{caption}</p>}
+      {donate.map(({ to, label, icon: Icon }) => (
+        <Link key={to} to={to} className="btn btn-donate nav-donate">
+          <Icon size={18} aria-hidden />
+          <span className="nav-label">{t(label)}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export function PublicDashboardLayout() {
   const { t } = useTranslation();
   const { open, setOpen, navRef, toggleRef } = useDrawer();
   const { sectionsRef, mainRef } = useDashMotion();
-  const items: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
-    { to: '/', label: t('nav.coverage'), icon: MapIcon, end: true },
-    { to: '/public/reports', label: t('nav.reports'), icon: FileText },
-  ];
+  const items = navFor(PORTAL_NAV, null);
   return (
     <div className="dash dash-public">
       <a className="skip-link" href="#main">
@@ -468,21 +447,17 @@ export function PublicDashboardLayout() {
             <span className="nav-indicator" aria-hidden />
             <div>
               <p className="group-title">{t('portal.group')}</p>
-              {items.map(({ to, label, icon: Icon, end }) => (
-                <NavLink key={to} to={to} end={end} viewTransition>
-                  <Icon size={18} aria-hidden />
-                  <span className="nav-label">{label}</span>
-                </NavLink>
-              ))}
+              {items
+                .filter((i) => i.group !== 'donate')
+                .map(({ to, label, icon: Icon, end }) => (
+                  <NavLink key={to} to={to} end={end} viewTransition>
+                    <Icon size={18} aria-hidden />
+                    <span className="nav-label">{t(label)}</span>
+                  </NavLink>
+                ))}
             </div>
+            <DonateNavGroup entries={items} caption={t('portal.donatePitch')} />
           </nav>
-          <div className="nav-foot portal-foot">
-            <p className="portal-foot-text">{t('portal.donatePitch')}</p>
-            <Link to="/donate" className="btn btn-signal portal-donate">
-              <HandCoins size={18} aria-hidden />
-              {t('donate.nav')}
-            </Link>
-          </div>
         </div>
       </aside>
       <button type="button" className="drawer-scrim" data-open={open} aria-hidden={!open} aria-label={t('nav.closeMenu')} tabIndex={-1} onClick={() => setOpen(false)} />
@@ -519,31 +494,7 @@ export function DashboardLayout() {
   const unread = useApiData((signal) => api.get<{ unread: number }>('/api/notifications', signal), [location.pathname]);
   const queues = useQueueCounts(role ?? null, current?.id, location.pathname);
 
-  const items: NavItem[] = [
-    { to: '/app/coverage', label: t('nav.coverage'), icon: MapIcon, roles: [GC, OA, OB, SA], group: 'main' },
-    { to: '/app/households', label: t('nav.households'), icon: Users, roles: [GC, OA, SA], group: 'main' },
-    { to: '/app/reports', label: t('nav.reports'), icon: FileText, roles: [GC, OA, OB], group: 'main' },
-    { to: '/donate', label: t('donate.nav'), icon: HandCoins, roles: [GC, OA, OB, SA], group: 'main' },
-    { to: '/app/conflicts', label: t('nav.conflicts'), icon: GitCompareArrows, roles: [GC], group: 'review', queue: 'conflicts' },
-    { to: '/app/duplicates', label: t('nav.duplicates'), icon: Copy, roles: [GC], group: 'review', queue: 'duplicates' },
-    { to: '/app/flags', label: t('nav.flags'), icon: ShieldAlert, roles: [GC, OA], group: 'review', queue: 'flags' },
-    { to: '/app/members', label: t('nav.members'), icon: UserCog, roles: [GC], group: 'setup' },
-    { to: '/app/approvals', label: t('nav.approvals'), icon: UserCheck, roles: [OA], group: 'setup' },
-    { to: '/app/operations', label: t('nav.operations'), icon: LayoutDashboard, roles: [OA], group: 'setup' },
-    { to: '/app/join', label: t('nav.join'), icon: ListChecks, roles: [GC], group: 'setup' },
-    { to: '/app/audit', label: t('nav.audit'), icon: ClipboardList, roles: [OA, SA], group: 'admin' },
-    { to: '/app/admin/organisations', label: t('nav.organisations'), icon: Building2, roles: [SA], group: 'admin' },
-    { to: '/app/admin/users', label: t('nav.users'), icon: Users, roles: [SA], group: 'admin' },
-    { to: '/app/admin/disaster-types', label: t('nav.disasterTypes'), icon: Tags, roles: [SA], group: 'admin' },
-    { to: '/app/admin/system', label: t('nav.system'), icon: Archive, roles: [SA], group: 'admin' },
-  ];
-  const visible = items.filter((i) => role && i.roles.includes(role));
-  const groups: [NavItem['group'], string | null][] = [
-    ['main', t('nav.groupMain')],
-    ['review', t('nav.groupReview')],
-    ['setup', t('nav.groupSetup')],
-    ['admin', t('nav.groupAdmin')],
-  ];
+  const visible = navFor(DASHBOARD_NAV, role);
   const unreadCount = unread.data?.unread ?? 0;
 
   return (
@@ -558,18 +509,19 @@ export function DashboardLayout() {
         </Link>
         <nav aria-label={t('nav.sections')} className="nav-sections" ref={sectionsRef}>
           <span className="nav-indicator" aria-hidden />
-          {groups.map(([g, title]) => {
+          {NAV_GROUPS.map(([g, title]) => {
             const entries = visible.filter((i) => i.group === g);
             if (entries.length === 0) return null;
+            if (g === 'donate') return <DonateNavGroup key={g} entries={entries} />;
             return (
               <div key={g}>
-                {title && <p className="group-title">{title}</p>}
+                {title && <p className="group-title">{t(title)}</p>}
                 {entries.map(({ to, label, icon: Icon, queue }) => {
                   const n = queue ? (queues.data?.[queue] ?? 0) : 0;
                   return (
                     <NavLink key={to} to={to} viewTransition>
                       <Icon size={18} aria-hidden />
-                      <span className="nav-label">{label}</span>
+                      <span className="nav-label">{t(label)}</span>
                       {n > 0 && (
                         <span className="nav-count">
                           {formatNumber(n)}

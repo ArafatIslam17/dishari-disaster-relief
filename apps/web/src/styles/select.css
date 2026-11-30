@@ -1,0 +1,278 @@
+/* Dishari · Select (ui/select.tsx): one dropdown for every form, filter, switcher and table cell.
+ * Closed: clean surface, 1px subtle border, 14px radius, chevron. Open: a floating elevated menu
+ * with a lavender active row (#F5F3FF) and a slim indigo scrollbar thumb (#6366F1). */
+:root {
+  --select-line: var(--line);
+  --select-line-hover: color-mix(in oklch, var(--line-strong) 55%, var(--line));
+  --select-accent: #6366f1;
+  --select-ring: color-mix(in oklch, #6366f1 22%, transparent);
+  --select-active: #f5f3ff;
+  --select-active-ink: #3730a3;
+  --select-thumb: #6366f1;
+  --select-pop-shadow: 0 18px 40px -12px oklch(0.176 0.014 258.4 / 0.22), 0 4px 12px -4px oklch(0.176 0.014 258.4 / 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --select-accent: #a5b4fc;
+    --select-ring: color-mix(in oklch, #a5b4fc 28%, transparent);
+    --select-active: oklch(0.32 0.06 280);
+    --select-active-ink: #e0e7ff;
+    --select-thumb: #818cf8;
+    --select-pop-shadow: 0 18px 40px -12px oklch(0 0 0 / 0.65), 0 4px 12px -4px oklch(0 0 0 / 0.45);
+  }
+}
+:root[data-theme='dark'] {
+  --select-accent: #a5b4fc;
+  --select-ring: color-mix(in oklch, #a5b4fc 28%, transparent);
+  --select-active: oklch(0.32 0.06 280);
+  --select-active-ink: #e0e7ff;
+  --select-thumb: #818cf8;
+  --select-pop-shadow: 0 18px 40px -12px oklch(0 0 0 / 0.65), 0 4px 12px -4px oklch(0 0 0 / 0.45);
+}
+
+.select {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+.select-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--target);
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--select-line);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--w-strong);
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color var(--dur-1) var(--ease-state),
+    box-shadow var(--dur-1) var(--ease-state),
+    background-color var(--dur-1) var(--ease-state);
+}
+.select-trigger:hover:not(:disabled) {
+  border-color: var(--select-line-hover);
+}
+.select-trigger:focus-visible,
+.select[data-open] .select-trigger {
+  outline: none;
+  border-color: var(--select-accent);
+  box-shadow: 0 0 0 3px var(--select-ring);
+}
+.select-trigger[aria-invalid='true'] {
+  border-color: var(--unserved);
+}
+.select-trigger:disabled {
+  cursor: not-allowed;
+  color: var(--ink-3);
+  background: var(--surface-2);
+}
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-value.is-placeholder {
+  color: var(--ink-3);
+  font-weight: var(--w-body);
+}
+.select-chevron {
+  flex: none;
+  color: var(--ink-2);
+  transition: transform var(--dur-2) var(--ease);
+}
+.select[data-open] .select-chevron {
+  transform: rotate(180deg);
+  color: var(--select-accent);
+}
+.select-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-width: 2px;
+}
+
+/* variants */
+.select-pill .select-trigger {
+  min-height: 44px;
+  padding-inline: 16px 14px;
+  border-color: var(--card-line);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-card);
+  color: var(--teal-strong);
+  font-weight: 700;
+}
+.select-compact .select-trigger {
+  min-height: 36px;
+  padding: 6px 10px 6px 12px;
+  border-radius: 10px;
+  font-size: var(--t-sm);
+}
+
+/* the floating list (portalled; positioned by ui/select.tsx) */
+.select-pop {
+  position: fixed;
+  z-index: 75;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  overflow: hidden;
+  border: 1px solid var(--card-line);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  box-shadow: var(--select-pop-shadow);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--t-base);
+  transform-origin: top center;
+  animation: select-in var(--dur-2) var(--ease) both;
+}
+.select-pop[data-above] {
+  transform-origin: bottom center;
+  animation-name: select-in-up;
+}
+@keyframes select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes select-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .select-pop {
+    animation: none;
+  }
+  .select-chevron {
+    transition: none;
+  }
+}
+.select-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+}
+.select-search input {
+  flex: 1;
+  min-height: 36px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.select-search input:hover,
+.select-search input:focus-visible {
+  background: transparent;
+  box-shadow: none;
+}
+.select-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--select-thumb) transparent;
+}
+.select-list::-webkit-scrollbar {
+  width: 6px;
+}
+.select-list::-webkit-scrollbar-track {
+  margin-block: 8px;
+  background: transparent;
+}
+.select-list::-webkit-scrollbar-thumb {
+  border-radius: var(--r-pill);
+  background: var(--select-thumb);
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--dur-1) var(--ease-state),
+    color var(--dur-1) var(--ease-state);
+}
+.select-option[data-active] {
+  background: var(--select-active);
+  color: var(--select-active-ink);
+}
+.select-option[aria-selected='true'] {
+  font-weight: var(--w-strong);
+}
+.select-option[aria-disabled='true'] {
+  color: var(--ink-3);
+  background: transparent;
+  cursor: not-allowed;
+}
+.select-option-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.select-option-label {
+  overflow-wrap: anywhere;
+}
+.select-option-hint {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.select-check {
+  flex: none;
+  color: var(--select-accent);
+}
+.select-empty {
+  padding: 14px 12px;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+  text-align: center;
+}
+:lang(bn) .select-option,
+:lang(bn) .select-trigger {
+  line-height: var(--lh-bn);
+}
+
+/* The organisation search on registration (pages/public.tsx) shares the list's look. */
+.combo-list {
+  border-color: var(--card-line);
+  border-radius: var(--r-2);
+  box-shadow: var(--select-pop-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--select-thumb) transparent;
+}
+.combo-list [role='option']:hover,
+.combo-list [role='option'].is-active {
+  background: var(--select-active);
+  color: var(--select-active-ink);
+}
+
+/* Operation switcher in the dashboard header */
+.op-select .select {
+  flex: 1;
+}
+.op-select .select-trigger {
+  padding-left: 34px;
+}

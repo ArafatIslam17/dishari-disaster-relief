@@ -5,6 +5,7 @@ import { ServerCrypto } from './lib/crypto.js';
 import { checkDistributionFlags, scoreDuplicates } from './services/analysis.js';
 import { JobWorker } from './services/jobs.js';
 import { runRetention } from './services/retention.js';
+import { createPayoutRegistry } from './services/payouts.js';
 import { createSslcommerzGateway } from './services/sslcommerz.js';
 
 export interface Runtime {
@@ -27,6 +28,7 @@ export async function createRuntime(config: AppConfig, options: { now?: () => Da
       config.SSLCOMMERZ_STORE_ID && config.SSLCOMMERZ_STORE_PASSWORD
         ? createSslcommerzGateway(config.SSLCOMMERZ_STORE_ID, config.SSLCOMMERZ_STORE_PASSWORD, config.SSLCOMMERZ_IS_LIVE)
         : null,
+    payouts: createPayoutRegistry({ nodeEnv: config.NODE_ENV, sandbox: config.PAYOUT_SANDBOX }),
   };
   worker = new JobWorker(
     ctx,

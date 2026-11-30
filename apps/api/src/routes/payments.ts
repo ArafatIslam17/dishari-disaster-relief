@@ -1,9 +1,10 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { uuidSchema } from '@relief/shared';
 import type { AppContext } from '../context.js';
 import { donation } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
+import { creditVerifiedDonation } from '../services/ledger.js';
 import { isValidStatus, paymentMethodOf, VAL_ID_RE, type GatewayValidation } from '../services/sslcommerz.js';
 import { loadDonation, parseRef, receipt, TRANSACTION_ID_RE } from './donations.js';
 
@@ -37,6 +38,10 @@ type DonationRow = typeof donation.$inferSelect;
 export type Verification = 'paid' | 'unpaid' | 'unverified';
 
 const FORM_LIMIT = 64 * 1024;
+/** A donation in one of these states may still become paid; refunded / reversed ones never return. */
+const UNPAID = ['pending', 'failed', 'cancelled'];
+/** Paid at some point: never re-validated or re-credited. */
+const SETTLED_STATES = new Set(['completed', 'refunded', 'reversed']);
 
 /** Callback fields: the query string (which carries ?d=), then the form body on top. */
 function fieldsOf(request: FastifyRequest): Record<string, string> {
@@ -78,7 +83,7 @@ const errMessage = (err: unknown) => (err instanceof Error ? err.message : Strin
  * paid and stores val_id, bank_tran_id and the channel. The donation is left alone otherwise.
  */
 export async function confirmPayment(ctx: AppContext, d: DonationRow, valId: string, log: FastifyBaseLogger): Promise<Verification> {
-  if (d.status === 'completed') return 'paid';
+  if (SETTLED_STATES.has(d.status)) return 'paid';
   if (!VAL_ID_RE.test(valId)) return 'unpaid';
   const gateway = ctx.payments;
   if (!gateway) return 'unverified';
@@ -105,23 +110,33 @@ export async function confirmPayment(ctx: AppContext, d: DonationRow, valId: str
     return 'unpaid';
   }
   if (v.risk_level === '1') log.warn({ transactionId: d.transactionId }, 'SSLCommerz flagged the payment as risky; review it');
-  await ctx.db
-    .update(donation)
-    .set({
-      status: 'completed',
-      paymentMethod: paymentMethodOf(v.card_type),
-      completedAt: ctx.now(),
-      gatewayValId: valId,
-      gatewayBankTranId: v.bank_tran_id?.trim().slice(0, 80) || null,
-      gatewayCardType: v.card_type?.trim().slice(0, 60) || null,
-    })
-    .where(and(eq(donation.id, d.id), ne(donation.status, 'completed')));
+  // Marking paid and crediting the relief fund ledger happen in one transaction. Only the call
+  // that actually moves the donation out of an unpaid state credits it, and the ledger's
+  // idempotency key ("donation:<id>:verified") stops a racing return, IPN or re-check from
+  // crediting the same payment twice.
+  const now = ctx.now();
+  await ctx.db.transaction(async (tx) => {
+    const moved = await tx
+      .update(donation)
+      .set({
+        status: 'completed',
+        paymentMethod: paymentMethodOf(v.card_type),
+        completedAt: now,
+        gatewayValId: valId,
+        gatewayBankTranId: v.bank_tran_id?.trim().slice(0, 80) || null,
+        gatewayCardType: v.card_type?.trim().slice(0, 60) || null,
+      })
+      .where(and(eq(donation.id, d.id), inArray(donation.status, UNPAID)))
+      .returning({ id: donation.id, operationId: donation.operationId, amountBdt: donation.amountBdt });
+    const row = moved[0];
+    if (row) await creditVerifiedDonation(tx, row, valId, now);
+  });
   return 'paid';
 }
 
 /** Looks the tran_id up in SSLCommerz (Transaction Query API) and confirms any valid payment it lists. */
 export async function confirmByTransaction(ctx: AppContext, d: DonationRow, log: FastifyBaseLogger, skip?: string): Promise<Verification> {
-  if (d.status === 'completed') return 'paid';
+  if (SETTLED_STATES.has(d.status)) return 'paid';
   const gateway = ctx.payments;
   if (!gateway) return 'unverified';
   let found: GatewayValidation[];

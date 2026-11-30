@@ -166,8 +166,7 @@
   }
   /* Groups stagger their own children, so nothing rises twice. */
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > *,
-  .route-stage > .dash-grid > :not(.dash-side),
-  .route-stage > .dash-grid > .dash-side > * {
+  .route-stage > .dash-grid > .dash-col > * {
     animation: m-card 640ms var(--ease) backwards;
     animation-delay: 80ms;
   }
@@ -186,15 +185,15 @@
   .kpi .kpi-figure { animation-delay: calc(var(--kd, 80ms) + 240ms); }
   .kpi .kpi-foot { animation-delay: calc(var(--kd, 80ms) + 340ms); }
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(2),
-  .route-stage > .dash-grid > .dash-side > :nth-child(1) {
+  .route-stage > .dash-grid > .dash-col > :nth-child(1) {
     animation-delay: var(--stagger);
   }
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(3),
-  .route-stage > .dash-grid > .dash-side > :nth-child(2) {
+  .route-stage > .dash-grid > .dash-col > :nth-child(2) {
     animation-delay: calc(var(--stagger) * 2);
   }
   .route-stage > :is(.kpi-grid, .home-stats, .grid-2) > :nth-child(n + 4),
-  .route-stage > .dash-grid > .dash-side > :nth-child(n + 3) {
+  .route-stage > .dash-grid > .dash-col > :nth-child(n + 3) {
     animation-delay: calc(var(--stagger) * 3);
   }
 

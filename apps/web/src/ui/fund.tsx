@@ -5,7 +5,7 @@ import { useApiData } from './kit';
 
 /** Relief fund (SSLCommerz payments): shared by the donation pages and the dashboard card. */
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'visa' | 'mastercard';
-export type DonationStatus = 'pending' | 'completed' | 'failed' | 'cancelled';
+export type DonationStatus = 'pending' | 'completed' | 'failed' | 'cancelled' | 'refunded' | 'reversed';
 
 export interface DonationReceipt {
   id: string;

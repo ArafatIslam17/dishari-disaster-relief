@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import L from 'leaflet';
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { formatNumber, formatPercent } from '../i18n';
 import { pinKind, placeOf, type PinKind, type UpazilaFigure } from './map-places';
@@ -40,6 +40,7 @@ export default function LiveMap({ upazilas }: { upazilas: UpazilaFigure[] }) {
   return (
     <MapContainer bounds={bounds} scrollWheelZoom={false} className="live-map-canvas">
       <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={18} />
+      <FollowSize />
       {placed.map(({ u, p }) => {
         const kind = pinKind(u);
         return (
@@ -72,4 +73,16 @@ export default function LiveMap({ upazilas }: { upazilas: UpazilaFigure[] }) {
       })}
     </MapContainer>
   );
+}
+
+/** The map card grows with its dashboard column; Leaflet only watches the window, so re-measure on resize. */
+function FollowSize() {
+  const map = useMap();
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
 }

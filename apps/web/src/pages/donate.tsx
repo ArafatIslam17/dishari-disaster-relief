@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, ArrowRight, Ban, BadgeCheck, CircleX, FlaskConical, HandCoins, LockKeyhole, Printer, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, BadgeCheck, CircleX, HandCoins, LockKeyhole, Printer, RotateCcw } from 'lucide-react';
 import { normalisePhone } from '@relief/shared';
 import { ApiError, api } from '../api/client';
 import { formatDateTime, formatNumber, formatTaka } from '../i18n';
@@ -75,6 +75,8 @@ export function DonatePage() {
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Synchronous guard: a double click or Enter+click must never start two checkouts.
+  const inFlight = useRef(false);
 
   // Coming back from the gateway with the browser's Back button restores this page from the
   // back/forward cache, still busy and with an old fund total; make the form usable again and
@@ -83,6 +85,7 @@ export function DonatePage() {
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted) return;
+      inFlight.current = false;
       setBusy(false);
       reloadFund();
     };
@@ -91,13 +94,13 @@ export function DonatePage() {
   }, [reloadFund]);
 
   const list = campaigns.data?.campaigns ?? [];
-  const sandbox = campaigns.data?.gateway?.live === false;
   // Default to the Feni flood appeal when it is running, otherwise the newest active operation.
   const chosen = operationId ?? (list.find((c) => /feni/i.test(c.name)) ?? list[0])?.id ?? '';
   const amount = preset ?? (custom ? Number(toAsciiDigits(custom)) : NaN);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (inFlight.current) return;
     setError(null);
     const next: Record<string, string | undefined> = {};
     if (!Number.isInteger(amount)) next.amount = t('validation.amount_whole');
@@ -112,6 +115,7 @@ export function DonatePage() {
       document.querySelector<HTMLInputElement>(`[data-field="${first}"]`)?.focus();
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     try {
       const res = await api.post<{ donationId: string; transactionId: string; gatewayUrl: string }>('/api/donations/initiate', {
@@ -128,6 +132,7 @@ export function DonatePage() {
       const issues = issuesOf(err);
       if (issues.amountBdt) setErrors({ amount: issueText(issues.amountBdt) });
       else setError(errorText(err));
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -234,16 +239,11 @@ export function DonatePage() {
             <span>{t('donate.amount')}</span>
             <strong>{Number.isInteger(amount) && amount > 0 ? formatTaka(amount) : '৳—'}</strong>
           </div>
-          <button type="submit" className="btn btn-signal btn-block btn-lg" disabled={busy}>
+          <button type="submit" className="btn btn-donate btn-block btn-lg" disabled={busy} aria-busy={busy || undefined}>
+            {busy && <span className="btn-spinner" aria-hidden />}
             {busy ? t('donate.starting') : t('donate.proceed')}
-            <ArrowRight size={20} aria-hidden />
+            {!busy && <ArrowRight size={20} aria-hidden />}
           </button>
-          {sandbox && (
-            <p className="sandbox-note">
-              <FlaskConical size={16} aria-hidden />
-              {t('donate.sandboxNote')}
-            </p>
-          )}
         </form>
 
         <aside className="donate-side" aria-labelledby="fund-raised">
@@ -270,12 +270,12 @@ export function DonatePage() {
             </div>
             {fund.data && <RecentDonations items={fund.data.latest} />}
           </section>
-          <p className="secure-pill">
-            <LockKeyhole size={16} aria-hidden />
-            {t('donate.secure')}
-          </p>
         </aside>
       </div>
+      <p className="secure-pill secure-pill-wide">
+        <LockKeyhole size={16} aria-hidden />
+        <span>{t('donate.secure')}</span>
+      </p>
     </DonateShell>
   );
 }

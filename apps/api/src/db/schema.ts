@@ -4,6 +4,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -650,12 +651,240 @@ export const donation = pgTable(
     gatewayBankTranId: varchar('gateway_bank_tran_id', { length: 80 }),
     /** Channel as SSLCommerz names it, such as "BKASH-BKash" or "VISA-Dutch Bangla". */
     gatewayCardType: varchar('gateway_card_type', { length: 60 }),
+    /** Set when the gateway's settlement of this payment was reconciled (settlement_batch). */
+    settlementId: uuid('settlement_id').references((): AnyPgColumn => settlementBatch.id),
+    settledAt: ts('settled_at'),
+    /** Refund / chargeback recorded against a paid donation (status refunded / reversed). */
+    reversalRef: varchar('reversal_ref', { length: 80 }),
+    reversedAt: ts('reversed_at'),
   },
   (t) => [
     uniqueIndex('donation_transaction_uq').on(t.transactionId),
     index('donation_status_idx').on(t.status, t.completedAt),
+    index('donation_scope_idx').on(t.operationId, t.status, t.createdAt),
     check('donation_amount_ck', sql`${t.amountBdt} > 0 and ${t.amountBdt} <= 10000000`),
-    check('donation_status_ck', sql`${t.status} in ('pending','completed','failed','cancelled')`),
+    check('donation_status_ck', sql`${t.status} in ('pending','completed','failed','cancelled','refunded','reversed')`),
     check('donation_method_ck', sql`${t.paymentMethod} is null or ${t.paymentMethod} in ('bkash','nagad','rocket','visa','mastercard')`),
   ],
+);
+
+// ======================================================================================
+// RELIEF FUND ACCOUNTING. Money is whole paisa in bigint columns (1 BDT = 100 paisa):
+// exact integers, never floating point. Balances come from the append-only double-entry
+// ledger below, never from summing donation rows.
+// ======================================================================================
+
+/** Ledger accounts. Holding accounts (positive = money held): incoming_unsettled, available, reserved. */
+export const LEDGER_ACCOUNTS = ['donations_received', 'incoming_unsettled', 'available', 'reserved', 'paid_out', 'refunded', 'reversed', 'fees'] as const;
+export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
+
+/** Gateway settlement recorded by a System Administrator from SSLCommerz's settlement report. */
+export const settlementBatch = pgTable(
+  'settlement_batch',
+  {
+    id: uuid('settlement_id').primaryKey(),
+    operationId: uuid('operation_id').references(() => operation.id),
+    /** Bank statement / SSLCommerz settlement reference (reconciliation). */
+    reference: varchar('reference', { length: 80 }).notNull(),
+    settledOn: date('settled_on', { mode: 'string' }).notNull(),
+    donationCount: integer('donation_count').notNull(),
+    totalPaisa: bigint('total_paisa', { mode: 'number' }).notNull(),
+    recordedBy: uuid('recorded_by')
+      .notNull()
+      .references(() => appUser.id),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('settlement_reference_uq').on(t.reference), check('settlement_total_ck', sql`${t.totalPaisa} > 0 and ${t.donationCount} > 0`)],
+);
+
+/** One balanced accounting event. `idempotency_key` makes every posting happen at most once. */
+export const ledgerTxn = pgTable(
+  'ledger_txn',
+  {
+    id: uuid('ledger_txn_id').primaryKey(),
+    idempotencyKey: varchar('idempotency_key', { length: 120 }).notNull(),
+    kind: varchar('kind', { length: 30 }).notNull(),
+    /** Fund scope: the operation, or null for the general relief fund. */
+    operationId: uuid('operation_id').references(() => operation.id),
+    donationId: uuid('donation_id').references(() => donation.id),
+    withdrawalId: uuid('withdrawal_id').references((): AnyPgColumn => withdrawalRequest.id),
+    settlementId: uuid('settlement_id').references(() => settlementBatch.id),
+    actorUserId: uuid('actor_user_id'),
+    /** Gateway / provider / bank reference for reconciliation. */
+    externalRef: varchar('external_ref', { length: 120 }),
+    memo: varchar('memo', { length: 200 }),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex('ledger_txn_idem_uq').on(t.idempotencyKey),
+    index('ledger_txn_scope_idx').on(t.operationId, t.createdAt),
+    index('ledger_txn_donation_idx').on(t.donationId),
+    index('ledger_txn_withdrawal_idx').on(t.withdrawalId),
+    check(
+      'ledger_txn_kind_ck',
+      sql`${t.kind} in ('donation_verified','donation_settled','donation_refunded','donation_reversed','withdrawal_reserved','withdrawal_released','payout_succeeded','payout_reversed')`,
+    ),
+  ],
+);
+
+/** Ledger lines; the lines of one ledger_txn sum to zero (checked by a deferred trigger). */
+export const ledgerEntry = pgTable(
+  'ledger_entry',
+  {
+    id: bigint('ledger_entry_id', { mode: 'bigint' }).generatedAlwaysAsIdentity().primaryKey(),
+    txnId: uuid('ledger_txn_id')
+      .notNull()
+      .references(() => ledgerTxn.id),
+    operationId: uuid('operation_id').references(() => operation.id),
+    account: varchar('account', { length: 24 }).notNull(),
+    amountPaisa: bigint('amount_paisa', { mode: 'number' }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    index('ledger_entry_scope_idx').on(t.operationId, t.account),
+    index('ledger_entry_txn_idx').on(t.txnId),
+    check('ledger_entry_nonzero_ck', sql`${t.amountPaisa} <> 0`),
+    check(
+      'ledger_entry_account_ck',
+      sql`${t.account} in ('donations_received','incoming_unsettled','available','reserved','paid_out','refunded','reversed','fees')`,
+    ),
+  ],
+);
+
+/** Where withdrawn money may go: an own bank account, another bank account, or an MFS wallet. */
+export const payoutDestination = pgTable(
+  'payout_destination',
+  {
+    id: uuid('destination_id').primaryKey(),
+    operationId: uuid('operation_id').references(() => operation.id),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    label: varchar('label', { length: 80 }).notNull(),
+    accountHolder: varchar('account_holder', { length: 100 }).notNull(),
+    /** AES-256-GCM under DATA_MASTER_KEY; never returned by the API, never logged. */
+    accountNumberEnc: text('account_number_enc').notNull(),
+    accountLast4: varchar('account_last4', { length: 4 }).notNull(),
+    bankName: varchar('bank_name', { length: 100 }),
+    branch: varchar('branch', { length: 100 }),
+    routingNumber: varchar('routing_number', { length: 12 }),
+    accountType: varchar('account_type', { length: 20 }),
+    mfsProvider: varchar('mfs_provider', { length: 10 }),
+    verificationStatus: varchar('verification_status', { length: 12 }).notNull().default('unverified'),
+    status: varchar('status', { length: 10 }).notNull().default('active'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => appUser.id),
+    verifiedBy: uuid('verified_by').references(() => appUser.id),
+    verifiedAt: ts('verified_at'),
+    createdAt: created(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('payout_destination_scope_idx').on(t.operationId, t.status),
+    check('payout_destination_kind_ck', sql`${t.kind} in ('own_bank','other_bank','mfs')`),
+    check('payout_destination_mfs_ck', sql`(${t.kind} = 'mfs') = (${t.mfsProvider} is not null)`),
+    check('payout_destination_provider_ck', sql`${t.mfsProvider} is null or ${t.mfsProvider} in ('bkash','nagad','rocket')`),
+    check('payout_destination_bank_ck', sql`${t.kind} = 'mfs' or ${t.bankName} is not null`),
+    check('payout_destination_verify_ck', sql`${t.verificationStatus} in ('unverified','verified','rejected')`),
+    check('payout_destination_status_ck', sql`${t.status} in ('active','disabled')`),
+    // A verified destination names who verified it, and that is never its creator.
+    check('payout_destination_checker_ck', sql`${t.verifiedBy} is null or ${t.verifiedBy} <> ${t.createdBy}`),
+  ],
+);
+
+export const WITHDRAWAL_STATUSES = [
+  'draft',
+  'pending_approval',
+  'approved',
+  'processing',
+  'pending_confirmation',
+  'successful',
+  'failed',
+  'rejected',
+  'cancelled',
+  'reversed',
+] as const;
+export type WithdrawalStatus = (typeof WITHDRAWAL_STATUSES)[number];
+
+export const withdrawalRequest = pgTable(
+  'withdrawal_request',
+  {
+    id: uuid('withdrawal_id').primaryKey(),
+    /** Client-supplied key: a retried submit returns the first request instead of a duplicate. */
+    idempotencyKey: varchar('idempotency_key', { length: 64 }).notNull(),
+    operationId: uuid('operation_id').references(() => operation.id),
+    destinationId: uuid('destination_id')
+      .notNull()
+      .references(() => payoutDestination.id),
+    amountPaisa: bigint('amount_paisa', { mode: 'number' }).notNull(),
+    /** Only a fee the provider reported; 0 until then. */
+    feePaisa: bigint('fee_paisa', { mode: 'number' }).notNull().default(0),
+    purpose: varchar('purpose', { length: 200 }).notNull(),
+    referenceNote: varchar('reference_note', { length: 200 }),
+    status: varchar('status', { length: 22 }).notNull(),
+    requiresApproval: boolean('requires_approval').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => appUser.id),
+    approvedBy: uuid('approved_by').references(() => appUser.id),
+    approvedAt: ts('approved_at'),
+    rejectedBy: uuid('rejected_by').references(() => appUser.id),
+    rejectionReason: varchar('rejection_reason', { length: 200 }),
+    executedBy: uuid('executed_by').references(() => appUser.id),
+    executedAt: ts('executed_at'),
+    provider: varchar('provider', { length: 30 }),
+    providerMode: varchar('provider_mode', { length: 10 }),
+    providerRef: varchar('provider_ref', { length: 120 }),
+    failureReason: varchar('failure_reason', { length: 200 }),
+    confirmedAt: ts('confirmed_at'),
+    createdAt: created(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('withdrawal_idem_uq').on(t.createdBy, t.idempotencyKey),
+    uniqueIndex('withdrawal_provider_ref_uq').on(t.provider, t.providerRef),
+    index('withdrawal_scope_idx').on(t.operationId, t.status, t.createdAt),
+    check('withdrawal_amount_ck', sql`${t.amountPaisa} > 0 and ${t.feePaisa} >= 0`),
+    check(
+      'withdrawal_status_ck',
+      sql`${t.status} in ('draft','pending_approval','approved','processing','pending_confirmation','successful','failed','rejected','cancelled','reversed')`,
+    ),
+    // Maker-checker: the approver is never the person who asked for the money.
+    check('withdrawal_checker_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.createdBy}`),
+  ],
+);
+
+/** Every status change of a withdrawal, append-only. */
+export const withdrawalEvent = pgTable(
+  'withdrawal_event',
+  {
+    id: bigint('withdrawal_event_id', { mode: 'bigint' }).generatedAlwaysAsIdentity().primaryKey(),
+    withdrawalId: uuid('withdrawal_id')
+      .notNull()
+      .references(() => withdrawalRequest.id),
+    fromStatus: varchar('from_status', { length: 22 }),
+    toStatus: varchar('to_status', { length: 22 }).notNull(),
+    actorUserId: uuid('actor_user_id'),
+    note: varchar('note', { length: 200 }),
+    createdAt: created(),
+  },
+  (t) => [index('withdrawal_event_idx').on(t.withdrawalId, t.createdAt)],
+);
+
+/** Each call to a payout provider: request and answer summaries, never account numbers or secrets. */
+export const payoutAttempt = pgTable(
+  'payout_attempt',
+  {
+    id: uuid('payout_attempt_id').primaryKey(),
+    withdrawalId: uuid('withdrawal_id')
+      .notNull()
+      .references(() => withdrawalRequest.id),
+    provider: varchar('provider', { length: 30 }).notNull(),
+    mode: varchar('mode', { length: 10 }).notNull(),
+    action: varchar('action', { length: 12 }).notNull(),
+    outcome: varchar('outcome', { length: 20 }).notNull(),
+    providerRef: varchar('provider_ref', { length: 120 }),
+    detail: jsonb('detail'),
+    createdAt: created(),
+  },
+  (t) => [index('payout_attempt_idx').on(t.withdrawalId, t.createdAt), check('payout_attempt_mode_ck', sql`${t.mode} in ('sandbox','live')`)],
 );

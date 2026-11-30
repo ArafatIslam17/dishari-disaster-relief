@@ -14,6 +14,7 @@ import {
   type SyncEventInput,
 } from '@relief/shared';
 import { hashPassword } from './auth/tokens.js';
+import { creditVerifiedDonation } from './services/ledger.js';
 import type { AppContext, AuthInfo } from './context.js';
 import {
   appUser,
@@ -262,8 +263,11 @@ export async function seedDonations(ctx: AppContext, operationId: string): Promi
   ];
   for (const r of rows) {
     const at = new Date(now - r.hoursAgo * 3_600_000);
-    await ctx.db.insert(donation).values({
-      id: uuidv7(at.getTime()),
+    const id = uuidv7(at.getTime());
+    // A seeded paid donation is credited to the fund ledger the same way a verified payment is.
+    await ctx.db.transaction(async (tx) => {
+      await tx.insert(donation).values({
+      id,
       operationId,
       donorName: r.name,
       isAnonymous: r.name === null,
@@ -273,6 +277,8 @@ export async function seedDonations(ctx: AppContext, operationId: string): Promi
       status: 'completed',
       createdAt: new Date(at.getTime() - 4 * 60_000),
       completedAt: at,
+      });
+      await creditVerifiedDonation(tx, { id, operationId, amountBdt: r.amount }, null, at);
     });
   }
   return rows.length;

@@ -1,6 +1,7 @@
 import type { AppConfig } from './config.js';
 import type { Db, DbHandle } from './db/client.js';
 import type { ServerCrypto } from './lib/crypto.js';
+import type { PayoutRegistry } from './services/payouts.js';
 import type { PaymentGateway } from './services/sslcommerz.js';
 
 import type { Role } from '@relief/shared';
@@ -16,6 +17,8 @@ export interface AppContext {
   kickJobs(): void;
   /** SSLCommerz client; null when the store credentials are not configured. Tests swap in a fake. */
   payments: PaymentGateway | null;
+  /** Outgoing payout providers (bank / MFS). Tests swap in fakes. */
+  payouts: PayoutRegistry;
 }
 
 export interface AuthInfo {

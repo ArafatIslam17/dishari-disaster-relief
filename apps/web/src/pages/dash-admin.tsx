@@ -7,6 +7,7 @@ import { api, downloadFile } from '../api/client';
 import { useSession } from '../auth/session';
 import { formatNumber, formatTime } from '../i18n';
 import { useOperation } from '../layouts';
+import { Select } from '../ui/select';
 import { ChangePasswordPage } from './public';
 import {
   Empty,
@@ -98,6 +99,10 @@ export function MembersPage({ admin = false, approvals = false }: { admin?: bool
     if (await confirm.ask(t('members.revokeConfirm', { device: label }), false, { confirmLabel: t('members.revoke') }))
       await run(() => api.post(`/api/devices/${deviceId}/revoke`), t('members.updated'));
   };
+  const fieldRoleOptions = [
+    { value: 'FIELD_VOLUNTEER', label: t('roles.FIELD_VOLUNTEER') },
+    { value: 'GROUP_COORDINATOR', label: t('roles.GROUP_COORDINATOR') },
+  ];
   const changeRole = (m: Member, role: string) => run(() => api.post(`/api/members/${m.id}/role`, { role }), t('members.updated'));
 
   return (
@@ -157,10 +162,13 @@ export function MembersPage({ admin = false, approvals = false }: { admin?: bool
                     {showOrg && <td data-label={t('common.organisation')}>{m.organisationName ?? '—'}</td>}
                     <td data-label={t('common.role')}>
                       {orgMember && (m.status === 'active' || m.status === 'locked') && !self ? (
-                        <select aria-label={`${t('members.assignRole')}: ${m.fullName}`} value={m.role} onChange={(e) => void changeRole(m, e.target.value)} style={{ minHeight: 36 }}>
-                          <option value="FIELD_VOLUNTEER">{t('roles.FIELD_VOLUNTEER')}</option>
-                          <option value="GROUP_COORDINATOR">{t('roles.GROUP_COORDINATOR')}</option>
-                        </select>
+                        <Select
+                          variant="compact"
+                          aria-label={`${t('members.assignRole')}: ${m.fullName}`}
+                          value={m.role}
+                          onChange={(v) => void changeRole(m, v)}
+                          options={fieldRoleOptions}
+                        />
                       ) : (
                         t(`roles.${m.role}`)
                       )}
@@ -197,14 +205,14 @@ export function MembersPage({ admin = false, approvals = false }: { admin?: bool
                         {m.status === 'pending' && m.canApprove && (
                           <>
                             {orgMember && viewerRole === 'GROUP_COORDINATOR' && (
-                              <select
+                              <Select
+                                variant="compact"
+                                className="select-inline"
                                 aria-label={`${t('members.approveAs')}: ${m.fullName}`}
                                 value={approveRole[m.id] ?? 'FIELD_VOLUNTEER'}
-                                onChange={(e) => setApproveRole({ ...approveRole, [m.id]: e.target.value })}
-                              >
-                                <option value="FIELD_VOLUNTEER">{t('roles.FIELD_VOLUNTEER')}</option>
-                                <option value="GROUP_COORDINATOR">{t('roles.GROUP_COORDINATOR')}</option>
-                              </select>
+                                onChange={(v) => setApproveRole({ ...approveRole, [m.id]: v })}
+                                options={fieldRoleOptions}
+                              />
                             )}
                             <button type="button" className="btn btn-primary btn-sm" onClick={() => void approve(m)}>
                               {t('common.approve')}

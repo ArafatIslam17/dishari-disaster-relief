@@ -43,7 +43,8 @@ test('Scenario 1: register a household offline, with consent and a short code', 
   await page.getByLabel('Head of household (English letters)').fill('Kulsum Begum');
   await page.getByLabel('Mobile number').fill('01911223344');
   await page.getByLabel('Family members', { exact: true }).fill('5');
-  await page.getByLabel('Ward').selectOption({ label: 'Feni Sadar, Dharmapur, ward 1' });
+  await page.getByRole('combobox', { name: 'Ward' }).click();
+  await page.getByRole('option', { name: 'Feni Sadar, Dharmapur, ward 1' }).click();
   await expectAccessible(page);
   await shot(page, 'new-household-form');
   await page.getByRole('button', { name: 'Save household' }).click();
@@ -60,7 +61,8 @@ test('Scenario 1: register a household offline, with consent and a short code', 
   await page.getByRole('button', { name: 'The household agrees to be registered' }).click();
   await page.getByLabel('Head of household (English letters)').fill('Kulsum Begam');
   await page.getByLabel('Mobile number').fill('01911223344');
-  await page.getByLabel('Ward').selectOption({ label: 'Feni Sadar, Dharmapur, ward 1' });
+  await page.getByRole('combobox', { name: 'Ward' }).click();
+  await page.getByRole('option', { name: 'Feni Sadar, Dharmapur, ward 1' }).click();
   await page.getByRole('button', { name: 'Save household' }).click();
   await expect(page.getByRole('heading', { name: 'Similar households on this phone' })).toBeVisible();
   await shot(page, 'similar-warning');
@@ -92,7 +94,8 @@ test('Scenario 2: record a relief distribution and an anonymous distribution off
   // A family that declines registration: anonymous distribution for the area (UC13 1.a).
   await page.getByRole('link', { name: 'Home' }).click();
   await page.getByRole('link', { name: 'Anonymous distribution' }).click();
-  await page.getByLabel('Area').selectOption({ label: 'Feni Sadar, Dharmapur, ward 2' });
+  await page.getByRole('combobox', { name: 'Area' }).click();
+  await page.getByRole('option', { name: 'Feni Sadar, Dharmapur, ward 2' }).click();
   await page.getByRole('textbox', { name: 'Quantity: Dry food pack' }).fill('1');
   await page.getByRole('button', { name: 'Save distribution' }).click();
   await expect(page.getByRole('heading', { name: 'Field work' })).toBeVisible();

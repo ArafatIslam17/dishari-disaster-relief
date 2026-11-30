@@ -66,6 +66,7 @@ const AdminOrganisationsPage = pick(adminPages, 'AdminOrganisationsPage');
 const DisasterTypesPage = pick(adminPages, 'DisasterTypesPage');
 const SystemPage = pick(adminPages, 'SystemPage');
 const AccountPage = pick(adminPages, 'AccountPage');
+const FinancePage = pick(() => import('./pages/finance'), 'FinancePage');
 
 /** Wraps a lazily loaded page in a skeleton while its chunk arrives. */
 const l = (node: ReactNode) => <Suspense fallback={<Loading rows={5} />}>{node}</Suspense>;
@@ -226,6 +227,7 @@ export const router = createBrowserRouter([
       { path: 'operations/:id', element: l(<OperationDetailPage />) },
       { path: 'join', element: l(<JoinPage />) },
       { path: 'audit', element: l(<AuditPage />) },
+      { path: 'finance', element: l(<FinancePage />) },
       { path: 'reports', element: l(<ReportsPage />) },
       { path: 'notifications', element: l(<NotificationsPage />) },
       { path: 'account', element: l(<AccountPage />) },

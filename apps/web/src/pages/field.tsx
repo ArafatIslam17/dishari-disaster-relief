@@ -420,7 +420,7 @@ function NewHouseholdPage() {
     setErrors(e);
     // Focus the first field that needs attention (WDG: focus the first error on submit).
     const first = ['headName', 'mobile', 'memberCount', 'areaId'].find((k) => e[k]);
-    if (first) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-field="${first}"] input, [data-field="${first}"] select`)?.focus());
+    if (first) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-field="${first}"] input:not([type="hidden"]), [data-field="${first}"] [role="combobox"]`)?.focus());
     return Object.keys(e).length === 0;
   };
 

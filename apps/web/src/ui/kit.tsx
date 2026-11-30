@@ -4,12 +4,12 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -19,6 +19,7 @@ import { ApiError } from '../api/client';
 import { formatShortTime, setLang, type Lang } from '../i18n';
 import { getTheme, resolvedTheme, setTheme, subscribeTheme, type ThemeChoice } from '../theme';
 import { reducedMotion } from './motion';
+import { optionsFromChildren, Select } from './select';
 
 /** Translates an API or validation error code into a sentence. */
 export function useErrorText() {
@@ -170,20 +171,70 @@ export function TextField({ label, error, help, className, ...rest }: FieldProps
   );
 }
 
-export function SelectField({ label, error, help, children, className, ...rest }: FieldProps & SelectHTMLAttributes<HTMLSelectElement>) {
-  const id = useId();
+/** What SelectField hands to onChange: event-shaped, so `e.target.value` handlers keep working. */
+export interface SelectChange {
+  target: { value: string; name?: string };
+  currentTarget: { value: string; name?: string };
+}
+
+/**
+ * Labelled select built on the shared custom Select (ui/select.tsx). It keeps the <option>-children
+ * API, so every existing form moved to the new control without changing its handlers.
+ */
+export function SelectField({
+  label,
+  error,
+  help,
+  children,
+  className,
+  value,
+  onChange,
+  disabled,
+  name,
+  searchable,
+  loading,
+  placeholder,
+}: FieldProps & {
+  value?: string | number;
+  onChange?: (e: SelectChange) => void;
+  disabled?: boolean;
+  name?: string;
+  children?: ReactNode;
+  className?: string;
+  searchable?: boolean | 'auto';
+  loading?: boolean;
+  placeholder?: string;
+}) {
+  const id = useId().replace(/:/g, '');
   const describedBy = [help ? `${id}-help` : null, error ? `${id}-err` : null].filter(Boolean).join(' ') || undefined;
+  const options = useMemo(() => optionsFromChildren(children), [children]);
   return (
     <div className={`field${className ? ` ${className}` : ''}`}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} id={`${id}-label`}>
+        {label}
+      </label>
       {help && (
         <span id={`${id}-help`} className="help">
           {help}
         </span>
       )}
-      <select id={id} aria-invalid={error ? 'true' : undefined} aria-describedby={describedBy} {...rest}>
-        {children}
-      </select>
+      <Select
+        id={id}
+        name={name}
+        value={value === undefined || value === null ? '' : String(value)}
+        options={options}
+        disabled={disabled}
+        loading={loading}
+        placeholder={placeholder}
+        searchable={searchable}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={describedBy}
+        aria-invalid={error ? 'true' : undefined}
+        onChange={(v) => {
+          const target = { value: v, name };
+          onChange?.({ target, currentTarget: target });
+        }}
+      />
       {error && (
         <span id={`${id}-err`} className="error">
           <AlertTriangle size={14} aria-hidden />
@@ -287,6 +338,24 @@ const STATUS_MARK: Record<string, MarkKind> = {
   pending_review: 'pending',
   running: 'pending',
   open: 'conflict',
+  // relief fund (finance)
+  completed: 'synced',
+  successful: 'synced',
+  verified: 'synced',
+  settled: 'synced',
+  production_enabled: 'synced',
+  draft: 'neutral',
+  pending_approval: 'pending',
+  processing: 'pending',
+  pending_confirmation: 'pending',
+  unverified: 'pending',
+  unsettled: 'pending',
+  sandbox_only: 'pending',
+  cancelled: 'neutral',
+  disabled: 'neutral',
+  not_configured: 'failed',
+  refunded: 'conflict',
+  reversed: 'conflict',
 };
 
 export function StatusTag({ status, label }: { status: string; label?: string }) {

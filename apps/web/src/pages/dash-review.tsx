@@ -73,7 +73,7 @@ function LiveMapCard({ upazilas }: { upazilas: UpazilaFigure[] | null }) {
   const name = (u: UpazilaFigure) => (i18n.language === 'bn' && u.upazilaBn ? u.upazilaBn : u.upazila);
   const pinned = (upazilas ?? []).filter((u) => placeOf(u.upazila));
   return (
-    <section className="card map-card is-paired" aria-labelledby="map-title">
+    <section className="card map-card" aria-labelledby="map-title">
       <div className="card-head">
         <div>
           <h2 id="map-title">
@@ -119,7 +119,7 @@ function FundCard({ operationId }: { operationId: string | null }) {
   const { t } = useTranslation();
   const fund = useFundSummary(operationId);
   return (
-    <section className="card fund-card is-paired" aria-labelledby="fund-title">
+    <section className="card fund-card" aria-labelledby="fund-title">
       <div className="card-head">
         <div>
           <h2 id="fund-title">{t('donate.fundTitle')}</h2>
@@ -330,34 +330,37 @@ export function CoveragePage() {
             </article>
           </section>
           <div className="dash-grid">
-            <section className="card chart-card" aria-labelledby="by-area-title">
-              <div className="card-head">
-                <div>
-                  <h2 id="by-area-title">{t('coverage.byAreaTitle')}</h2>
-                  <p className="card-sub">{t('coverage.byAreaSub')}</p>
+            <div className="dash-col dash-main-col">
+              <section className="card chart-card" aria-labelledby="by-area-title">
+                <div className="card-head">
+                  <div>
+                    <h2 id="by-area-title">{t('coverage.byAreaTitle')}</h2>
+                    <p className="card-sub">{t('coverage.byAreaSub')}</p>
+                  </div>
+                  <ul className="chart-key" aria-hidden>
+                    <li>
+                      <span className="key-swatch key-a" />
+                      {t('coverage.registered')}
+                    </li>
+                    <li>
+                      <span className="key-swatch key-b" />
+                      {t('coverage.served')}
+                    </li>
+                  </ul>
                 </div>
-                <ul className="chart-key" aria-hidden>
-                  <li>
-                    <span className="key-swatch key-a" />
-                    {t('coverage.registered')}
-                  </li>
-                  <li>
-                    <span className="key-swatch key-b" />
-                    {t('coverage.served')}
-                  </li>
-                </ul>
-              </div>
-              {bars.length > 0 ? (
-                <PairedBars data={bars} label={t('coverage.byAreaChart')} aName={t('coverage.registered')} bName={t('coverage.served')} />
-              ) : (
-                <p className="muted small">{t('common.noResults')}</p>
-              )}
-              <p className="card-foot">
-                <span>{t('common.lastUpdated', { time: formatTime(data.data.lastUpdated) })}</span>
-                <span className="subtle">{t('coverage.notSyncedNote')}</span>
-              </p>
-            </section>
-            <div className="dash-side">
+                {bars.length > 0 ? (
+                  <PairedBars data={bars} label={t('coverage.byAreaChart')} aName={t('coverage.registered')} bName={t('coverage.served')} />
+                ) : (
+                  <p className="muted small">{t('common.noResults')}</p>
+                )}
+                <p className="card-foot">
+                  <span>{t('common.lastUpdated', { time: formatTime(data.data.lastUpdated) })}</span>
+                  <span className="subtle">{t('coverage.notSyncedNote')}</span>
+                </p>
+              </section>
+              <LiveMapCard upazilas={all.data?.upazilas ?? null} />
+            </div>
+            <div className="dash-col dash-side">
               <section className="card" aria-labelledby="breakdown-title">
                 <div className="card-head">
                   <h2 id="breakdown-title">{t('coverage.breakdownTitle')}</h2>
@@ -425,9 +428,8 @@ export function CoveragePage() {
                   </ul>
                 )}
               </section>
+              <FundCard operationId={current?.id ?? null} />
             </div>
-            <LiveMapCard upazilas={all.data?.upazilas ?? null} />
-            <FundCard operationId={current?.id ?? null} />
           </div>
           <section className="card table-card" aria-labelledby="ward-table-title">
             <div className="card-head">
