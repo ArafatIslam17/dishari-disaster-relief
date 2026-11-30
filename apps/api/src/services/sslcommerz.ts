@@ -1,36 +1,16 @@
-import { createRequire } from 'node:module';
-
 /**
- * SSLCommerz checkout through the official `sslcommerz-lts` package.
+ * SSLCommerz checkout over its documented REST endpoints, with Node's built-in fetch:
+ *  - session:    POST {host}/gwprocess/v4/api.php                    (form-encoded)
+ *  - validation: GET  {host}/validator/api/validationserverAPI.php    (query string)
+ * where {host} is https://sandbox.sslcommerz.com, or https://securepay.sslcommerz.com when live.
  *
- * The package is CommonJS (node-fetch 2, form-data), so it is loaded with `createRequire` instead of
- * `import`:
- *  - tsup keeps it external, instead of inlining CommonJS that calls `require('stream')` into the ESM
- *    bundle, where that throws "Dynamic require of ... is not supported" on Vercel;
- *  - Vercel's file tracer follows `createRequire(import.meta.url)` plus a literal `require('...')`,
- *    so the package ships with the function (services/pdf.ts relies on the same pattern);
- *  - it loads on first use, so a cold start that takes no donation never reads it, and a load
- *    failure becomes a 503 on the payment routes rather than an API that does not boot.
+ * This replaces the `sslcommerz-lts` package. It was CommonJS on node-fetch 2 / form-data 2, had to be
+ * loaded through createRequire to survive the ESM bundle, depended on Vercel's file tracer finding it,
+ * and swallowed network errors. Native fetch removes all of that: nothing to trace, nothing to load.
+ *
+ * Every failure becomes a GatewayError whose message says what happened (network cause, timeout,
+ * HTTP status, non-JSON body) with the store password redacted, so it is safe to log and return.
  */
-const require = createRequire(import.meta.url);
-
-interface SslcommerzSdk {
-  init(data: Record<string, unknown>): Promise<unknown>;
-  validate(data: { val_id: string }): Promise<unknown>;
-}
-type SslcommerzCtor = new (storeId: string, storePassword: string, live?: boolean) => SslcommerzSdk;
-
-let sdkCtor: SslcommerzCtor | null = null;
-function loadSdk(): SslcommerzCtor {
-  if (!sdkCtor) {
-    try {
-      sdkCtor = require('sslcommerz-lts') as SslcommerzCtor;
-    } catch (err) {
-      throw new GatewayError(`sslcommerz-lts could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-  return sdkCtor;
-}
 
 /** The fields Dishari sends to /gwprocess/v4/api.php (all mandatory for SSLCommerz v4 unless marked). */
 export interface GatewayInitRequest {
@@ -86,7 +66,7 @@ export interface PaymentGateway {
   validate(valId: string): Promise<GatewayValidation>;
 }
 
-/** The gateway could not be reached or answered something that is not JSON. */
+/** The gateway could not be reached or did not answer with JSON. The message is safe to log and show. */
 export class GatewayError extends Error {
   constructor(message: string) {
     super(message);
@@ -94,40 +74,65 @@ export class GatewayError extends Error {
   }
 }
 
+export const SSLCOMMERZ_HOSTS = { sandbox: 'https://sandbox.sslcommerz.com', live: 'https://securepay.sslcommerz.com' } as const;
+
 /** Below Vercel's 30 s function limit, so a slow gateway yields a clean error rather than a killed function. */
 const TIMEOUT_MS = 20_000;
 
-async function call<T>(label: string, run: () => Promise<unknown>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new GatewayError(`${label} timed out after ${TIMEOUT_MS} ms`)), TIMEOUT_MS);
-  });
-  try {
-    const result = await Promise.race([run(), timeout]);
-    // sslcommerz-lts resolves with the error (`.catch(err => err)`) when the request or the JSON parse fails.
-    if (result instanceof Error) throw new GatewayError(`${label} failed: ${result.message}`);
-    if (!result || typeof result !== 'object') throw new GatewayError(`${label} returned no JSON object`);
-    return result as T;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** A validation id as SSLCommerz issues it; anything else is not sent on (the SDK puts it in a URL unencoded). */
+/** A validation id as SSLCommerz issues it; anything else is not sent on. */
 export const VAL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export function createSslcommerzGateway(storeId: string, storePassword: string, live: boolean): PaymentGateway {
-  let sdk: SslcommerzSdk | null = null;
-  const client = () => {
-    sdk ??= new (loadSdk())(storeId, storePassword, live);
-    return sdk;
-  };
+/** "fetch failed" alone says nothing; undici puts the real reason (ENOTFOUND, ECONNRESET, a TLS error) in `cause`. */
+function describe(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return `timed out after ${TIMEOUT_MS} ms`;
+  const cause = err.cause as { code?: string; message?: string } | undefined;
+  const detail = cause ? [cause.code, cause.message].filter(Boolean).join(' ') : '';
+  return detail ? `${err.message} (${detail})` : err.message;
+}
+
+function snippet(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 160 ? `${flat.slice(0, 160)}…` : flat || '(empty body)';
+}
+
+export function createSslcommerzGateway(storeId: string, storePassword: string, live: boolean, fetchImpl: typeof fetch = fetch): PaymentGateway {
+  const host = live ? SSLCOMMERZ_HOSTS.live : SSLCOMMERZ_HOSTS.sandbox;
+  const redact = (text: string) => (storePassword ? text.split(storePassword).join('***') : text);
+
+  async function callJson<T>(label: string, url: string, init: RequestInit): Promise<T> {
+    let text: string;
+    let status: number;
+    try {
+      const res = await fetchImpl(url, { ...init, headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      status = res.status;
+      text = await res.text();
+    } catch (err) {
+      throw new GatewayError(redact(`${label}: ${describe(err)}`));
+    }
+    if (status < 200 || status >= 300) throw new GatewayError(redact(`${label}: HTTP ${status} ${snippet(text)}`));
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new GatewayError(redact(`${label}: expected JSON, got ${snippet(text)}`));
+    }
+    if (!json || typeof json !== 'object') throw new GatewayError(redact(`${label}: expected a JSON object, got ${snippet(text)}`));
+    return json as T;
+  }
+
   return {
     live,
-    init: (request) => call<GatewayInitResult>('SSLCommerz init', () => client().init({ ...request })),
+    init: (request) => {
+      const form = new URLSearchParams({ store_id: storeId, store_passwd: storePassword });
+      for (const [key, value] of Object.entries(request)) if (value !== undefined && value !== null) form.append(key, String(value));
+      // A URLSearchParams body is sent as application/x-www-form-urlencoded;charset=UTF-8.
+      return callJson<GatewayInitResult>('SSLCommerz init', `${host}/gwprocess/v4/api.php`, { method: 'POST', body: form });
+    },
     validate: (valId) => {
-      if (!VAL_ID_RE.test(valId)) return Promise.reject(new GatewayError('malformed val_id'));
-      return call<GatewayValidation>('SSLCommerz validation', () => client().validate({ val_id: valId }));
+      if (!VAL_ID_RE.test(valId)) return Promise.reject(new GatewayError('SSLCommerz validation: malformed val_id'));
+      const query = new URLSearchParams({ val_id: valId, store_id: storeId, store_passwd: storePassword, v: '1', format: 'json' });
+      return callJson<GatewayValidation>('SSLCommerz validation', `${host}/validator/api/validationserverAPI.php?${query}`, { method: 'GET' });
     },
   };
 }

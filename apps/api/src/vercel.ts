@@ -54,7 +54,9 @@ async function createApp(): Promise<FastifyInstance> {
   const config = readConfig(vercelEnv(process.env));
   // Slow poll: a sync kicks the queue at once; the poll is only a fallback while the instance is warm.
   const runtime = await createRuntime(config, { pollMs: 60_000 });
-  const app = await buildApp(runtime.ctx);
+  // Same PII-free request logging as server.ts (method, path, status), so route errors such as an
+  // SSLCommerz failure reach the Vercel function logs instead of being dropped.
+  const app = await buildApp(runtime.ctx, { logger: true });
 
   // Drains every queued job (duplicate scoring, distribution flags).
   app.get('/api/cron/jobs', async (request, reply) => {

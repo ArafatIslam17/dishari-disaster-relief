@@ -186,6 +186,7 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
     }
 
     let session: GatewayInitResult | null = null;
+    let reason: string | null = null;
     try {
       session = await gateway.init({
         tran_id: transactionId,
@@ -211,17 +212,23 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
         value_a: id,
       });
     } catch (err) {
-      request.log.error({ err: { message: err instanceof Error ? err.message : String(err) }, transactionId }, 'SSLCommerz init failed');
+      // GatewayError messages carry the network cause / HTTP status and never the store password.
+      reason = err instanceof Error ? err.message : String(err);
     }
     const gatewayUrl = session?.status === 'SUCCESS' ? safeHttpsUrl(session.GatewayPageURL) : null;
     if (!gatewayUrl) {
-      if (session) request.log.warn({ transactionId, status: session.status, reason: session.failedreason }, 'SSLCommerz refused the session');
+      reason ??=
+        session?.status === 'SUCCESS'
+          ? `SSLCommerz init: no usable GatewayPageURL (${String(session.GatewayPageURL ?? 'missing')})`
+          : `SSLCommerz init refused: ${session?.failedreason || session?.status || 'no reason given'}`;
+      request.log.error({ transactionId, reason, live: gateway.live }, 'SSLCommerz init failed');
       // The session never opened, so this donation can never be paid: close it instead of leaving it pending.
       await ctx.db
         .update(donation)
         .set({ status: 'failed', completedAt: ctx.now() })
         .where(and(eq(donation.id, id), eq(donation.status, 'pending')));
-      throw new AppError(502, 'payment_gateway_error');
+      // The reason goes back to the client too, so a credential or network problem is visible at once.
+      throw new AppError(502, 'payment_gateway_error', reason, { reason });
     }
     return reply.status(201).send({ donationId: id, transactionId, gatewayUrl });
   });

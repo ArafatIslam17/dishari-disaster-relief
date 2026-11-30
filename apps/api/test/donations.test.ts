@@ -177,14 +177,17 @@ describe('Relief fund: SSLCommerz initiation', () => {
     const refused = await initiate({ amountBdt: 800, isAnonymous: true });
     expect(refused.status).toBe(502);
     expect(refused.body.code).toBe('payment_gateway_error');
+    expect(refused.body).toMatchObject({ details: { reason: 'SSLCommerz init refused: Store Credential Error Or Store is De-active' } });
     const tranId = gateway.inits[0]?.tran_id ?? '';
     const [row] = await env.runtime.ctx.db.select().from(donation).where(eq(donation.transactionId, tranId));
     expect(row?.status).toBe('failed');
 
     gateway.initAnswer = () => {
-      throw new Error('ECONNRESET');
+      throw new Error('SSLCommerz init: fetch failed (ECONNRESET)');
     };
-    expect((await initiate({ amountBdt: 800, isAnonymous: true })).status).toBe(502);
+    const unreachable = await initiate({ amountBdt: 800, isAnonymous: true });
+    expect(unreachable.status).toBe(502);
+    expect(unreachable.body).toMatchObject({ details: { reason: 'SSLCommerz init: fetch failed (ECONNRESET)' } });
 
     gateway.initAnswer = () => ({ status: 'SUCCESS', GatewayPageURL: 'javascript:alert(1)' });
     expect((await initiate({ amountBdt: 800, isAnonymous: true })).status).toBe(502);

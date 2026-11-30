@@ -65,7 +65,7 @@ export const en = {
     invalid_email: 'Enter a valid e-mail address.',
     donation_not_found: 'This donation could not be found.',
     payment_gateway_unconfigured: 'Online donations are not set up on this server yet.',
-    payment_gateway_error: 'The payment gateway could not be reached. Nothing was charged. Please try again.',
+    payment_gateway_error: 'The payment gateway could not open a checkout. Nothing was charged. Please try again. (Gateway: {{reason}})',
     network: 'No connection. Your work is kept on this phone; try again when you have signal.',
     unexpected: 'Something went wrong on the server. Try again.',
     unauthenticated: 'Your session ended. Log in again.',
