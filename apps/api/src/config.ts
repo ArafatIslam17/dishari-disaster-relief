@@ -17,10 +17,10 @@ const base64Key = z
   .refine((v) => !v.startsWith('CHANGE_ME'), 'still a placeholder - generate a value (see .env.example)')
   .refine((v) => Buffer.from(v, 'base64').length >= 32, 'must be at least 32 random bytes, base64-encoded');
 
+/** A true/false switch. Surrounding spaces and case are ignored ("True " from a dashboard paste is true). */
 const flag = (def: 'true' | 'false') =>
   z
-    .enum(['true', 'false'])
-    .default(def)
+    .preprocess((v) => (typeof v === 'string' ? v.trim().toLowerCase() || undefined : v), z.enum(['true', 'false']).default(def))
     .transform((v) => v === 'true');
 
 /** Optional text where a blank value (`KEY=` in .env) counts as unset. */
