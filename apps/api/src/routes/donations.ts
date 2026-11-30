@@ -1,18 +1,20 @@
 import { randomInt } from 'node:crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { normalisePhone, uuidSchema, uuidv7 } from '@relief/shared';
 import { z } from 'zod';
+import { isAllowedOrigin, type AppConfig } from '../config.js';
 import type { AppContext } from '../context.js';
 import { donation, operation } from '../db/schema.js';
-import { badRequest, conflictError, forbidden, notFound } from '../lib/errors.js';
+import { AppError, badRequest, conflictError, notFound } from '../lib/errors.js';
+import type { GatewayInitResult } from '../services/sslcommerz.js';
 
 /**
- * Relief fund: public donations through a sandbox payment gateway (SSLCommerz / aamarPay style).
- * No card or wallet data reaches the server; the sandbox only records the outcome the donor chose.
+ * Relief fund: public donations paid through SSLCommerz (sandbox unless SSLCOMMERZ_IS_LIVE=true).
+ * The donor pays on SSLCommerz's own page, so no card or wallet data reaches Dishari. A donation is
+ * only marked paid after the gateway's validation API confirms it (routes/payments.ts).
  * Donor phone and e-mail are stored for receipt follow-up and never returned by any endpoint.
  */
-export const PAYMENT_METHODS = ['bkash', 'nagad', 'rocket', 'visa', 'mastercard'] as const;
 const TXN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function newTransactionId(now: Date): string {
@@ -32,15 +34,6 @@ const initiateSchema = z
   })
   .strict();
 
-const completeSchema = z
-  .object({
-    outcome: z.enum(['success', 'fail', 'cancel']),
-    // Optional only for fail/cancel: a donor can abandon the gateway before choosing a method.
-    paymentMethod: z.enum(PAYMENT_METHODS).optional(),
-  })
-  .strict()
-  .refine((b) => b.outcome !== 'success' || b.paymentMethod, { message: 'payment_method_required', path: ['paymentMethod'] });
-
 type DonationRow = typeof donation.$inferSelect;
 
 /** Public receipt: no phone, no e-mail; anonymous donors carry no name at all. */
@@ -52,6 +45,8 @@ function receipt(d: DonationRow, operationName: string | null) {
     amountBdt: d.amountBdt,
     status: d.status,
     paymentMethod: d.paymentMethod,
+    /** SSLCommerz's channel name, for methods outside paymentMethod's list (AMEX, internet banking). */
+    paymentChannel: d.gatewayCardType,
     isAnonymous: anonymous,
     donorName: anonymous ? null : d.donorName,
     operationId: d.operationId,
@@ -76,18 +71,40 @@ function pgCode(err: unknown): string | undefined {
   return e.code ?? e.cause?.code;
 }
 
+/**
+ * Origin of the site the donor is on, used as the base of SSLCommerz's success, fail, cancel and IPN
+ * URLs so the same build works on localhost and on https://dishari-disaster-relief.vercel.app.
+ *
+ * A browser sends Origin on every POST; it is used when CORS accepts it (CORS_ORIGINS, the Vercel
+ * deployment's own URLs, dev tunnels). In development that is the Vite server, which proxies /api,
+ * so the callbacks come back through it and the receipt redirect lands on the app. Without an
+ * accepted Origin, the request's own scheme and host are used; behind a trusted proxy
+ * (TRUST_PROXY, on by default on Vercel) they come from X-Forwarded-Proto and X-Forwarded-Host.
+ */
+export function publicOrigin(request: FastifyRequest, config: Pick<AppConfig, 'CORS_ORIGINS' | 'CORS_ALLOW_TUNNELS'>): string {
+  const origin = request.headers.origin;
+  if (origin && isAllowedOrigin(config, origin)) return origin;
+  try {
+    const own = new URL(`${request.protocol}://${request.host}`);
+    if (own.pathname === '/' && !own.search && !own.username) return own.origin;
+  } catch {
+    /* falls through */
+  }
+  throw badRequest('invalid_host');
+}
+
 export async function donationRoutes(app: FastifyInstance): Promise<void> {
   const ctx = app.ctx;
   const strict = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
 
-  /** Active operations a donor can give to (names only). */
+  /** Active operations a donor can give to (names only), and whether the gateway is the sandbox. */
   app.get('/api/donations/campaigns', async () => {
     const rows = await ctx.db
       .select({ id: operation.id, name: operation.name, startDate: operation.startDate })
       .from(operation)
       .where(eq(operation.status, 'active'))
       .orderBy(desc(operation.startDate));
-    return { campaigns: rows };
+    return { campaigns: rows, gateway: ctx.payments ? { live: ctx.payments.live } : null };
   });
 
   app.get('/api/donations/summary', async (request) => {
@@ -111,7 +128,14 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
+  /**
+   * Creates a pending donation and an SSLCommerz checkout session for it, and answers with the
+   * gateway's hosted payment page (GatewayPageURL). The browser goes there; SSLCommerz then posts
+   * the outcome to /api/payment/{success,fail,cancel} and, server to server, /api/payment/ipn.
+   */
   app.post('/api/donations/initiate', strict, async (request, reply) => {
+    const gateway = ctx.payments;
+    if (!gateway) throw new AppError(503, 'payment_gateway_unconfigured');
     const body = initiateSchema.parse(request.body);
     const anonymous = body.isAnonymous;
     const name = body.donorName?.trim() || null;
@@ -127,16 +151,21 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
       if (!parsed.success) throw badRequest('invalid_email');
       email = parsed.data.toLowerCase();
     }
+    let operationName: string | null = null;
     if (body.operationId) {
-      const [op] = await ctx.db.select({ status: operation.status }).from(operation).where(eq(operation.id, body.operationId));
+      const [op] = await ctx.db.select({ status: operation.status, name: operation.name }).from(operation).where(eq(operation.id, body.operationId));
       if (!op) throw notFound('operation_not_found');
       if (op.status !== 'active') throw conflictError('operation_closed');
+      operationName = op.name;
     }
+    const base = publicOrigin(request, ctx.config);
+
     const now = ctx.now();
     const id = uuidv7(now.getTime());
+    let transactionId = '';
     // Six random symbols rarely collide; retry on the unique index just in case.
     for (let attempt = 0; ; attempt++) {
-      const transactionId = newTransactionId(now);
+      transactionId = newTransactionId(now);
       try {
         await ctx.db.insert(donation).values({
           id,
@@ -150,11 +179,51 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
           status: 'pending',
           createdAt: now,
         });
-        return reply.status(201).send({ donationId: id, transactionId, gatewayUrl: `/donate/gateway/${id}` });
+        break;
       } catch (err) {
         if (pgCode(err) !== '23505' || attempt >= 4) throw err;
       }
     }
+
+    let session: GatewayInitResult | null = null;
+    try {
+      session = await gateway.init({
+        tran_id: transactionId,
+        total_amount: body.amountBdt,
+        currency: 'BDT',
+        success_url: `${base}/api/payment/success`,
+        fail_url: `${base}/api/payment/fail`,
+        cancel_url: `${base}/api/payment/cancel`,
+        ipn_url: `${base}/api/payment/ipn`,
+        product_name: (operationName ?? 'General relief fund').slice(0, 100),
+        product_category: 'Donation',
+        product_profile: 'non-physical-goods',
+        shipping_method: 'NO',
+        num_of_item: 1,
+        // SSLCommerz requires customer fields; anonymous donors and blanks get neutral placeholders.
+        cus_name: (anonymous ? null : name) ?? 'Anonymous Donor',
+        cus_email: email ?? 'donor@example.com',
+        cus_phone: phone ?? '01700000000',
+        cus_add1: 'Bangladesh',
+        cus_city: 'Dhaka',
+        cus_postcode: '1000',
+        cus_country: 'Bangladesh',
+        value_a: id,
+      });
+    } catch (err) {
+      request.log.error({ err: { message: err instanceof Error ? err.message : String(err) }, transactionId }, 'SSLCommerz init failed');
+    }
+    const gatewayUrl = session?.status === 'SUCCESS' ? safeHttpsUrl(session.GatewayPageURL) : null;
+    if (!gatewayUrl) {
+      if (session) request.log.warn({ transactionId, status: session.status, reason: session.failedreason }, 'SSLCommerz refused the session');
+      // The session never opened, so this donation can never be paid: close it instead of leaving it pending.
+      await ctx.db
+        .update(donation)
+        .set({ status: 'failed', completedAt: ctx.now() })
+        .where(and(eq(donation.id, id), eq(donation.status, 'pending')));
+      throw new AppError(502, 'payment_gateway_error');
+    }
+    return reply.status(201).send({ donationId: id, transactionId, gatewayUrl });
   });
 
   app.get('/api/donations/:id', async (request) => {
@@ -162,23 +231,15 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
     const row = await loadDonation(ctx, id);
     return { donation: receipt(row.d, row.operationName) };
   });
+}
 
-  app.post('/api/donations/:id/sandbox-complete', strict, async (request) => {
-    // The sandbox settles a payment with a button press, so it never runs in production.
-    if (ctx.config.NODE_ENV === 'production') throw forbidden('sandbox_disabled');
-    const { id } = z.object({ id: uuidSchema }).parse(request.params);
-    const body = completeSchema.parse(request.body);
-    const status = body.outcome === 'success' ? 'completed' : body.outcome === 'fail' ? 'failed' : 'cancelled';
-    const updated = await ctx.db
-      .update(donation)
-      .set({ status, paymentMethod: body.paymentMethod ?? null, completedAt: ctx.now() })
-      .where(and(eq(donation.id, id), eq(donation.status, 'pending')))
-      .returning({ id: donation.id });
-    if (updated.length === 0) {
-      await loadDonation(ctx, id); // 404 when it does not exist
-      throw conflictError('donation_already_settled');
-    }
-    const row = await loadDonation(ctx, id);
-    return { donation: receipt(row.d, row.operationName) };
-  });
+/** Only an https URL is handed to the browser as the payment page. */
+function safeHttpsUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }

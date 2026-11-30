@@ -1826,7 +1826,7 @@ p.brand {
 }
 
 /* ======================================================================
-   Relief fund: donate page, sandbox gateway, receipt, dashboard card
+   Relief fund: donate page, SSLCommerz receipt, dashboard card
    ====================================================================== */
 .donate-page {
   min-height: 100dvh;
@@ -1891,29 +1891,25 @@ p.brand {
   margin: 0;
 }
 .donate-form .field label,
-.gateway-step .field label,
-.amount-group legend,
-.method-group legend {
+.amount-group legend {
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--ink-2);
 }
-:lang(bn) :is(.donate-form .field label, .gateway-step .field label, .amount-group legend, .method-group legend) {
+:lang(bn) :is(.donate-form .field label, .amount-group legend) {
   font-size: var(--t-sm);
   letter-spacing: 0;
   text-transform: none;
 }
-.amount-group,
-.method-group {
+.amount-group {
   min-width: 0;
   margin: 0 0 var(--s3);
   padding: 0;
   border: 0;
 }
-.amount-group legend,
-.method-group legend {
+.amount-group legend {
   margin-bottom: var(--s2);
   padding: 0;
 }
@@ -2012,12 +2008,8 @@ p.brand {
   gap: 0 var(--s3);
   align-items: end;
 }
-.field-pair-3 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1.6fr);
-}
 @media (max-width: 36rem) {
-  .field-pair,
-  .field-pair-3 {
+  .field-pair {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -2199,316 +2191,7 @@ p.brand {
   color: var(--pending);
 }
 
-/* ---------- sandbox checkout ---------- */
-.gateway {
-  width: min(100%, 36rem);
-  margin: 0 auto;
-  overflow: hidden;
-  border: 1px solid var(--card-line);
-  border-radius: 28px;
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-.gateway-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s3);
-  padding: var(--s4) var(--s5);
-  background: linear-gradient(160deg, var(--navy-bright), var(--navy-deep));
-  color: oklch(0.99 0.004 260);
-}
-.gateway-merchant {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-}
-.gateway-merchant img {
-  flex: none;
-  border-radius: 12px;
-}
-.gateway-title {
-  margin: 0;
-  font-weight: 750;
-  font-size: 1.15rem;
-  color: inherit;
-}
-.gateway-merchant p {
-  margin: 0;
-  font-size: var(--t-sm);
-  color: oklch(0.87 0.03 259);
-}
-.sandbox-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  background: var(--marigold);
-  color: var(--on-marigold);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-:lang(bn) .sandbox-badge {
-  font-size: var(--t-sm);
-  letter-spacing: 0;
-}
-.gateway-amount {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding: var(--s4) var(--s5);
-  border-bottom: 1px dashed var(--card-line);
-  background: var(--surface-2);
-}
-.gateway-amount > div {
-  display: grid;
-  gap: 2px;
-}
-.gateway-amount > div:last-child {
-  text-align: end;
-}
-.gateway-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-:lang(bn) .gateway-label {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.gateway-amount strong {
-  font-size: 1.8rem;
-  font-weight: 750;
-  line-height: 1.1;
-  color: var(--teal-strong);
-  font-variant-numeric: tabular-nums;
-}
-.gateway-amount code,
-.receipt-list code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--ink);
-}
-.gateway-amount code {
-  align-self: end;
-  padding: 4px 10px;
-  border: 1px solid var(--card-line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-.gateway-body {
-  padding: var(--s5);
-}
-@media (max-width: 30rem) {
-  .gateway-head,
-  .gateway-amount,
-  .gateway-body {
-    padding-left: var(--s4);
-    padding-right: var(--s4);
-  }
-}
-/* payment brands: accent for tiles and dots, a darker shade for white text (AA) */
-[data-brand="bkash"] {
-  --brand: #e2136e;
-  --brand-strong: #c8105e;
-}
-[data-brand="nagad"] {
-  --brand: #ec5a24;
-  --brand-strong: #c2410c;
-}
-[data-brand="rocket"] {
-  --brand: #8c3494;
-  --brand-strong: #7a2d82;
-}
-[data-brand="visa"] {
-  --brand: #1a1f71;
-  --brand-strong: #1a1f71;
-}
-[data-brand="mastercard"] {
-  --brand: #eb001b;
-  --brand-strong: #c8102e;
-}
-.donate-main:has(> .gateway) {
-  padding-top: var(--s5);
-}
-.gateway {
-  box-shadow: 0 32px 80px -24px oklch(0.27 0.1 257 / 0.38), var(--shadow-card);
-}
-.gateway[data-brand] .gateway-head {
-  background:
-    radial-gradient(70% 140% at 100% 0%, oklch(1 0 0 / 0.14), transparent 60%),
-    var(--brand-strong);
-}
-.gateway[data-brand] .gateway-merchant p {
-  color: oklch(1 0 0);
-}
-.gateway[data-brand] .gateway-merchant img {
-  background: oklch(1 0 0);
-  padding: 4px;
-}
-.gateway-progress {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  margin-bottom: var(--s4);
-}
-.gateway-back {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--ink);
-  cursor: pointer;
-}
-.gateway-back:hover {
-  background: var(--sky-wash);
-}
-.gateway-stepno {
-  font-size: var(--t-sm);
-  font-weight: 700;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.gateway-dots {
-  display: flex;
-  gap: 6px;
-  margin-inline-start: auto;
-}
-.gateway-dots span {
-  width: 22px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--surface-3);
-}
-.gateway-dots span[data-done="true"] {
-  background: var(--brand, var(--teal));
-}
-.gateway-step-title {
-  margin: 0 0 var(--s4);
-  font-size: 1.25rem;
-  line-height: 1.3;
-  color: var(--teal-strong);
-}
-.gateway-step-title:focus {
-  outline: none;
-}
-.gateway-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 var(--s2);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-:lang(bn) .gateway-group {
-  font-size: var(--t-sm);
-  letter-spacing: 0;
-  text-transform: none;
-}
-.method-tiles {
-  display: grid;
-  gap: var(--s2);
-  margin-bottom: var(--s4);
-}
-.method-tile {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  width: 100%;
-  min-height: 56px;
-  padding: 0 var(--s4);
-  border: 1.5px solid var(--card-line);
-  border-radius: 18px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 700;
-  text-align: start;
-  cursor: pointer;
-  transition:
-    border-color var(--dur-1) var(--ease),
-    background-color var(--dur-1) var(--ease);
-}
-.method-tile:hover {
-  border-color: var(--brand);
-  background: color-mix(in oklch, var(--brand) 7%, var(--surface));
-}
-.method-tile .method-name {
-  flex: 1;
-}
-.method-tile .chev {
-  color: var(--ink-3);
-}
-.method-mark {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--brand);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--brand) 20%, transparent);
-}
-[data-brand="mastercard"] .method-mark {
-  width: 22px;
-  border-radius: 0;
-  box-shadow: none;
-  background:
-    radial-gradient(circle at 7px 50%, #eb001b 6.5px, transparent 7px),
-    radial-gradient(circle at 15px 50%, #f79e1b 6.5px, transparent 7px);
-}
-.gateway-text {
-  margin: calc(var(--s2) * -1) 0 var(--s4);
-  color: var(--ink-2);
-}
-.gateway-hint {
-  margin: var(--s2) 0 var(--s3);
-  font-size: var(--t-sm);
-  color: var(--ink-3);
-}
-.code-field input {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 1.5rem;
-  letter-spacing: 0.4em;
-  text-align: center;
-}
-.btn-brand {
-  background: var(--brand-strong, var(--teal));
-  color: oklch(1 0 0);
-  box-shadow: 0 12px 26px -12px var(--brand-strong, var(--teal));
-}
-.btn-brand:hover {
-  background: color-mix(in oklch, var(--brand-strong, var(--teal)) 86%, black);
-  color: oklch(1 0 0);
-}
-.gateway-processing {
-  display: grid;
-  justify-items: center;
-  padding: var(--s6) 0;
-  text-align: center;
-}
-.gateway-processing .gateway-step-title {
-  margin-bottom: var(--s2);
-}
-.gateway-processing .gateway-text {
-  margin: 0;
-}
+/* ---------- spinner (receipt while SSLCommerz confirms a payment) ---------- */
 .spinner {
   width: 52px;
   height: 52px;
@@ -2527,47 +2210,6 @@ p.brand {
   .spinner {
     animation-duration: 2.4s;
   }
-}
-.mono-field input {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  letter-spacing: 0.06em;
-}
-.gateway-sandbox {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 2px var(--s4);
-  padding: var(--s2) var(--s5);
-  border-top: 1px dashed var(--card-line);
-  font-size: var(--t-sm);
-  color: var(--ink-3);
-}
-.gateway-sandbox > span {
-  flex-basis: 100%;
-  text-align: center;
-}
-.gateway-sandbox .link-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 40px;
-  font-size: var(--t-sm);
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.gateway-foot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 0;
-  padding: var(--s3) var(--s5);
-  border-top: 1px solid var(--card-line);
-  background: var(--surface-2);
-  font-size: 0.78rem;
-  color: var(--ink-3);
-  text-align: center;
 }
 
 /* ---------- receipt ---------- */
@@ -2612,6 +2254,18 @@ p.brand {
 .receipt-icon.is-failed {
   background: var(--unserved-bg);
   color: var(--unserved);
+}
+.receipt-icon.is-pending {
+  background: var(--pending-bg);
+  color: var(--pending);
+}
+.receipt-icon .spinner {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-width: 3px;
+  border-color: color-mix(in oklch, var(--pending) 25%, transparent);
+  border-top-color: var(--pending);
 }
 .receipt-icon.is-cancelled {
   background: var(--norecords-bg);

@@ -8,7 +8,7 @@ import rateLimit from '@fastify/rate-limit';
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
-import { isTunnelOrigin } from './config.js';
+import { isAllowedOrigin } from './config.js';
 import type { AppContext } from './context.js';
 import { AppError } from './lib/errors.js';
 import { adminRoutes } from './routes/admin.js';
@@ -21,6 +21,7 @@ import { householdRoutes } from './routes/households.js';
 import { memberRoutes } from './routes/members.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { operationRoutes } from './routes/operations.js';
+import { paymentRoutes } from './routes/payments.js';
 import { reportRoutes } from './routes/reports.js';
 import { reviewRoutes } from './routes/reviews.js';
 import { syncRoutes } from './routes/sync.js';
@@ -71,8 +72,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   await app.register(cors, {
     origin: (origin, cb) => {
       // Same-origin requests and non-browser clients send no Origin header.
-      if (!origin || ctx.config.CORS_ORIGINS.includes(origin)) cb(null, true);
-      else if (ctx.config.CORS_ALLOW_TUNNELS && isTunnelOrigin(origin)) cb(null, true);
+      if (!origin || isAllowedOrigin(ctx.config, origin)) cb(null, true);
       else cb(new AppError(403, 'cors_origin_denied'), false);
     },
     credentials: true,
@@ -125,6 +125,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   await app.register(auditRoutes);
   await app.register(reportRoutes);
   await app.register(donationRoutes);
+  await app.register(paymentRoutes);
   await app.register(publicRoutes);
 
   // Production: serve the built PWA from the same origin (strict CORS, one HTTPS endpoint).

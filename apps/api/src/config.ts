@@ -23,6 +23,12 @@ const flag = (def: 'true' | 'false') =>
     .default(def)
     .transform((v) => v === 'true');
 
+/** Optional text where a blank value (`KEY=` in .env) counts as unset. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() || undefined);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1),
@@ -58,6 +64,11 @@ const envSchema = z.object({
   /** Serve the built PWA from the API (single origin in production). */
   WEB_DIST: z.string().optional(),
   RATE_LIMIT_MAX: z.coerce.number().int().min(10).default(600),
+  /** SSLCommerz store credentials. Without both, donations answer 503 payment_gateway_unconfigured. */
+  SSLCOMMERZ_STORE_ID: optionalText,
+  SSLCOMMERZ_STORE_PASSWORD: optionalText,
+  /** false: sandbox.sslcommerz.com (test cards, no real money); true: securepay.sslcommerz.com. */
+  SSLCOMMERZ_IS_LIVE: flag('false'),
 });
 
 export type AppConfig = Omit<z.infer<typeof envSchema>, 'CORS_ALLOW_TUNNELS'> & { CORS_ALLOW_TUNNELS: boolean };
@@ -70,6 +81,11 @@ export function isTunnelOrigin(origin: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** A browser origin the API accepts (strict CORS): a configured origin, or a dev tunnel when allowed. */
+export function isAllowedOrigin(config: Pick<AppConfig, 'CORS_ORIGINS' | 'CORS_ALLOW_TUNNELS'>, origin: string): boolean {
+  return config.CORS_ORIGINS.includes(origin) || (config.CORS_ALLOW_TUNNELS && isTunnelOrigin(origin));
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {

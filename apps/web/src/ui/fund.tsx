@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import { formatShortTime, formatTaka } from '../i18n';
 import { useApiData } from './kit';
 
-/** Relief fund (sandbox payment gateway): shared by the donation pages and the dashboard card. */
+/** Relief fund (SSLCommerz payments): shared by the donation pages and the dashboard card. */
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'visa' | 'mastercard';
 export type DonationStatus = 'pending' | 'completed' | 'failed' | 'cancelled';
 
@@ -13,6 +13,8 @@ export interface DonationReceipt {
   amountBdt: number;
   status: DonationStatus;
   paymentMethod: PaymentMethod | null;
+  /** SSLCommerz's channel name (e.g. "AMEX-City Bank"), for methods outside PaymentMethod. */
+  paymentChannel: string | null;
   isAnonymous: boolean;
   donorName: string | null;
   operationId: string | null;

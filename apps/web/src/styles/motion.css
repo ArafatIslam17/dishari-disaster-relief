@@ -540,7 +540,6 @@
   .hoist,
   a.queue-item,
   .onboard-link,
-  .method-tile,
   .donate-banner {
     transition:
       transform var(--dur-2) var(--ease),
@@ -551,7 +550,6 @@
   .hoist:hover,
   a.queue-item:hover,
   .onboard-link:hover,
-  .method-tile:hover,
   .donate-banner:hover {
     transform: translate3d(0, -4px, 0);
   }
@@ -564,7 +562,6 @@
 .hoist:active,
 a.queue-item:active,
 .onboard-link:active,
-.method-tile:active,
 .donate-banner:active,
 .menu-list a:active,
 .menu-button:active {
@@ -584,17 +581,12 @@ a.queue-item:active,
   transform: scale(0.9);
 }
 
-/* forms: the label follows focus; the progress dots fill as steps complete */
+/* forms: the label follows focus */
 .field > label {
   transition: color var(--dur-1) var(--ease-state);
 }
 .field:focus-within > label {
   color: var(--teal);
-}
-.gateway-dots > span {
-  transition:
-    background-color var(--dur-3) var(--ease-state),
-    transform var(--dur-3) var(--ease);
 }
 
 /* live signal: one of two loops, kept on the compositor (was an animated box-shadow) */

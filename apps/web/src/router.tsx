@@ -30,7 +30,7 @@ function pick<M, K extends keyof M>(load: () => Promise<M>, name: K) {
 }
 
 const DonatePage = pick(donatePages, 'DonatePage');
-const GatewayPage = pick(donatePages, 'GatewayPage');
+const DonationStatusPage = pick(donatePages, 'DonationStatusPage');
 
 const FieldHome = pick(fieldPages, 'FieldHome');
 const AreasPage = pick(fieldPages, 'AreasPage');
@@ -167,7 +167,7 @@ export const router = createBrowserRouter([
   { path: '/unlock', element: <UnlockPage />, errorElement },
   { path: '/set-pin', element: <SetPinPage />, errorElement },
   { path: '/donate', element: l(<DonatePage />), errorElement },
-  { path: '/donate/gateway/:id', element: l(<GatewayPage />), errorElement },
+  { path: '/donate/receipt/:id', element: l(<DonationStatusPage />), errorElement },
   {
     path: '/change-password',
     errorElement,

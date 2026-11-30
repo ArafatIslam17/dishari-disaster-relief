@@ -64,7 +64,7 @@ interface CoverageRowDTO {
 
 const LABEL_ORDER: CoverageLabel[] = ['fully_served', 'partly_served', 'not_served', 'no_records'];
 
-/** Relief fund: what donors gave through the sandbox payment gateway for this operation. */
+/** Relief fund: what donors gave through SSLCommerz for this operation. */
 /** Leaflet loads in its own chunk the first time a map is on screen. */
 const LiveMap = lazy(() => import('../ui/live-map'));
 

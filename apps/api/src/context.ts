@@ -1,6 +1,7 @@
 import type { AppConfig } from './config.js';
 import type { Db, DbHandle } from './db/client.js';
 import type { ServerCrypto } from './lib/crypto.js';
+import type { PaymentGateway } from './services/sslcommerz.js';
 
 import type { Role } from '@relief/shared';
 
@@ -13,6 +14,8 @@ export interface AppContext {
   now(): Date;
   /** Wakes the job worker after work is queued (duplicate scoring within 2 minutes, UC18 QR2). */
   kickJobs(): void;
+  /** SSLCommerz client; null when the store credentials are not configured. Tests swap in a fake. */
+  payments: PaymentGateway | null;
 }
 
 export interface AuthInfo {

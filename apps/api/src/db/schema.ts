@@ -625,7 +625,10 @@ export const backupRun = pgTable('backup_run', {
   finishedAt: ts('finished_at'),
 });
 
-/** Relief fund donations taken through the sandbox payment gateway (SSLCommerz / aamarPay style). */
+/**
+ * Relief fund donations taken through SSLCommerz. `status = 'completed'` is a paid donation and is
+ * only set after the gateway's validation API confirmed the payment (routes/payments.ts).
+ */
 export const donation = pgTable(
   'donation',
   {
@@ -641,6 +644,12 @@ export const donation = pgTable(
     status: varchar('status', { length: 10 }).notNull().default('pending'),
     createdAt: created(),
     completedAt: ts('completed_at'),
+    /** SSLCommerz validation id of the confirmed payment (reconciliation). */
+    gatewayValId: varchar('gateway_val_id', { length: 64 }),
+    /** The bank's or wallet's own transaction id; SSLCommerz refunds need it. */
+    gatewayBankTranId: varchar('gateway_bank_tran_id', { length: 80 }),
+    /** Channel as SSLCommerz names it, such as "BKASH-BKash" or "VISA-Dutch Bangla". */
+    gatewayCardType: varchar('gateway_card_type', { length: 60 }),
   },
   (t) => [
     uniqueIndex('donation_transaction_uq').on(t.transactionId),

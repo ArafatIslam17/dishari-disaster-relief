@@ -5,6 +5,7 @@ import { ServerCrypto } from './lib/crypto.js';
 import { checkDistributionFlags, scoreDuplicates } from './services/analysis.js';
 import { JobWorker } from './services/jobs.js';
 import { runRetention } from './services/retention.js';
+import { createSslcommerzGateway } from './services/sslcommerz.js';
 
 export interface Runtime {
   ctx: AppContext;
@@ -22,6 +23,10 @@ export async function createRuntime(config: AppConfig, options: { now?: () => Da
     crypto: new ServerCrypto(config.PHONE_PEPPER, config.DATA_MASTER_KEY),
     now: options.now ?? (() => new Date()),
     kickJobs: () => worker?.kick(),
+    payments:
+      config.SSLCOMMERZ_STORE_ID && config.SSLCOMMERZ_STORE_PASSWORD
+        ? createSslcommerzGateway(config.SSLCOMMERZ_STORE_ID, config.SSLCOMMERZ_STORE_PASSWORD, config.SSLCOMMERZ_IS_LIVE)
+        : null,
   };
   worker = new JobWorker(
     ctx,
