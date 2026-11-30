@@ -5,6 +5,7 @@ import { query } from '../src/db/client.js';
 import { canTransition, normaliseAccountNumber } from '../src/routes/finance.js';
 import { parseTakaToPaisa } from '../src/services/ledger.js';
 import { PayoutRegistry, SandboxPayoutProvider } from '../src/services/payouts.js';
+import { seedDonations } from '../src/seed.js';
 import type { GatewayInitRequest, GatewayInitResult, GatewayTransactionQuery, GatewayValidation, PaymentGateway } from '../src/services/sslcommerz.js';
 import { buildWorld, createTestEnv, insertUser, PASSWORD, type Client, type Session, type TestEnv, type World } from './helpers.js';
 
@@ -461,5 +462,39 @@ describe('General fund', () => {
     expect((await act(r.body.withdrawal.id, 'approve', w.sysadmin)).status).toBe(403);
     expect((await act(r.body.withdrawal.id, 'approve', sysadmin2)).body.withdrawal.status).toBe('approved');
     expect((await client.call('GET', '/api/finance/overview?scope=general', { session: w.opAdmin })).status).toBe(403);
+  });
+});
+
+// Runs last: it adds paid demo donations to the operation's fund.
+describe('Demo donations (seed) and the public donate page', () => {
+  it('seeds paid donations even when only failed checkout attempts exist, once, credited to the ledger', async () => {
+    const ctx = env.runtime.ctx;
+    const op = w.operationId;
+    await ctx.db.execute(sql`insert into donation (donation_id, operation_id, amount_bdt, transaction_id, status) values (${uuidv7()}, ${op}, 500, 'DSH-2026-FA1L22', 'failed')`);
+    const paidBefore = await query<{ n: number }>(ctx.db, sql`select count(*)::int as n from donation where operation_id = ${op} and status = 'completed'`);
+    expect(await seedDonations(ctx, op)).toBe(paidBefore[0]?.n ? 0 : 5);
+    expect(await seedDonations(ctx, op)).toBe(0);
+    const summary = await client.call<{ completedCount: number; latest: { status: string }[] }>('GET', `/api/donations/summary?operationId=${op}`);
+    expect(summary.status).toBe(200);
+    expect(summary.body.completedCount).toBeGreaterThan(0);
+    expect(summary.body.latest.every((d) => d.status === 'completed')).toBe(true);
+    const unledgered = await query<{ n: number }>(
+      ctx.db,
+      sql`select count(*)::int as n from donation d where d.operation_id = ${op} and d.status = 'completed' and not exists (select 1 from ledger_txn t where t.donation_id = d.donation_id and t.kind = 'donation_verified')`,
+    );
+    expect(unledgered[0]?.n).toBe(0);
+  });
+
+  it('answers 503 database_schema_outdated (not a bare 500) when the database lags the code, while the summary keeps working', async () => {
+    const ctx = env.runtime.ctx;
+    await ctx.db.execute(sql`alter table donation rename column reversal_ref to reversal_ref_pending`);
+    try {
+      expect((await client.call('GET', '/api/donations/summary')).status).toBe(200);
+      const r = await client.call<{ code: string }>('POST', '/api/donations/initiate', { body: { amountBdt: 500, isAnonymous: true }, headers: { origin: 'http://localhost:5173' } });
+      expect(r.status).toBe(503);
+      expect(r.body.code).toBe('database_schema_outdated');
+    } finally {
+      await ctx.db.execute(sql`alter table donation rename column reversal_ref_pending to reversal_ref`);
+    }
   });
 });

@@ -5,7 +5,7 @@
  * one area with no records.
  */
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   generateDevicePrefix,
   generateShortCode,
@@ -248,11 +248,19 @@ export async function seedDemo(ctx: AppContext, opts: { demoPassword: string; ad
 
 /**
  * Demo relief-fund donations (sandbox gateway). Runs on its own so databases seeded before the
- * fund existed still get them; does nothing once any donation is recorded.
+ * fund existed still get them. Does nothing once the operation has a paid donation; pending or
+ * failed checkout attempts (a real donor trying the sandbox) do not block it. Each row is inserted
+ * at most once (unique transaction id) and only a row actually inserted is credited to the ledger.
  */
 export async function seedDonations(ctx: AppContext, operationId: string): Promise<number> {
-  const [any] = await ctx.db.select({ id: donation.id }).from(donation).limit(1);
-  if (any) return 0;
+  if (!operationId) return 0;
+  const [paid] = await ctx.db
+    .select({ id: donation.id })
+    .from(donation)
+    .where(and(eq(donation.operationId, operationId), eq(donation.status, 'completed')))
+    .limit(1);
+  if (paid) return 0;
+  let inserted = 0;
   const now = ctx.now().getTime();
   const rows: { name: string | null; amount: number; method: 'bkash' | 'nagad' | 'rocket' | 'visa' | 'mastercard'; hoursAgo: number; txn: string }[] = [
     { name: 'Nusrat Jahan', amount: 5000, method: 'bkash', hoursAgo: 52, txn: 'NJ5K8Q' },
@@ -266,7 +274,9 @@ export async function seedDonations(ctx: AppContext, operationId: string): Promi
     const id = uuidv7(at.getTime());
     // A seeded paid donation is credited to the fund ledger the same way a verified payment is.
     await ctx.db.transaction(async (tx) => {
-      await tx.insert(donation).values({
+      const added = await tx
+        .insert(donation)
+        .values({
       id,
       operationId,
       donorName: r.name,
@@ -277,9 +287,13 @@ export async function seedDonations(ctx: AppContext, operationId: string): Promi
       status: 'completed',
       createdAt: new Date(at.getTime() - 4 * 60_000),
       completedAt: at,
-      });
+        })
+        .onConflictDoNothing({ target: donation.transactionId })
+        .returning({ id: donation.id });
+      if (added.length === 0) return;
       await creditVerifiedDonation(tx, { id, operationId, amountBdt: r.amount }, null, at);
+      inserted++;
     });
   }
-  return rows.length;
+  return inserted;
 }

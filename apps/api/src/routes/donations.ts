@@ -36,12 +36,31 @@ const initiateSchema = z
 
 type DonationRow = typeof donation.$inferSelect;
 
+/**
+ * The donation columns a public receipt shows. Public reads select exactly these (never the whole
+ * row), so they keep working whatever finance or gateway columns later migrations add.
+ */
+const RECEIPT_COLUMNS = {
+  id: donation.id,
+  transactionId: donation.transactionId,
+  amountBdt: donation.amountBdt,
+  status: donation.status,
+  paymentMethod: donation.paymentMethod,
+  gatewayCardType: donation.gatewayCardType,
+  isAnonymous: donation.isAnonymous,
+  donorName: donation.donorName,
+  operationId: donation.operationId,
+  createdAt: donation.createdAt,
+  completedAt: donation.completedAt,
+};
+type ReceiptRow = Pick<DonationRow, keyof typeof RECEIPT_COLUMNS>;
+
 /** A receipt reference: the donation id, or its transaction id (DSH-2026-AB12CD) as SSLCommerz knows it. */
 export const TRANSACTION_ID_RE = /^DSH-\d{4}-[A-Z2-9]{6}$/;
 const refSchema = z.object({ id: z.union([uuidSchema, z.string().trim().toUpperCase().regex(TRANSACTION_ID_RE)]) });
 
 /** Public receipt: no phone, no e-mail; anonymous donors carry no name at all. */
-export function receipt(d: DonationRow, operationName: string | null) {
+export function receipt(d: ReceiptRow, operationName: string | null) {
   const anonymous = d.isAnonymous || !d.donorName;
   return {
     id: d.id,
@@ -125,7 +144,7 @@ export async function donationRoutes(app: FastifyInstance): Promise<void> {
       .from(donation)
       .where(scope);
     const latest = await ctx.db
-      .select({ d: donation, operationName: operation.name })
+      .select({ d: RECEIPT_COLUMNS, operationName: operation.name })
       .from(donation)
       .leftJoin(operation, eq(operation.id, donation.operationId))
       .where(scope)

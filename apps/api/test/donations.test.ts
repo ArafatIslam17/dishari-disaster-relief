@@ -395,7 +395,7 @@ describe('Relief fund: SSLCommerz callbacks', () => {
     expect((await client.call('GET', '/api/donations/unknown')).status).toBe(400);
   });
 
-  it('seeds demo donations only into an empty fund', async () => {
+  it('does not seed demo donations without an operation', async () => {
     expect(await seedDonations(env.runtime.ctx, null as unknown as string)).toBe(0);
   });
 });

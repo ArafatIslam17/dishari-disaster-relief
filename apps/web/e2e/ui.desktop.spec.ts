@@ -96,3 +96,15 @@ test('F17: the theme follows the system and the manual choice persists', async (
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expectNoViolations(page);
 });
+
+test('Donate: the SSLCommerz security notice is left-aligned with the donation form card', async ({ page }) => {
+  await page.goto('/donate');
+  const form = page.locator('form.donate-form');
+  const pill = page.locator('.secure-pill-wide');
+  await expect(pill).toBeVisible();
+  const [f, p] = [await form.boundingBox(), await pill.boundingBox()];
+  expect(Math.abs((p?.x ?? -1) - (f?.x ?? 0))).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [fm, pm] = [await form.boundingBox(), await pill.boundingBox()];
+  expect(Math.abs((pm?.x ?? -1) - (fm?.x ?? 0))).toBeLessThanOrEqual(1);
+});

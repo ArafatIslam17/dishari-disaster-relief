@@ -105,7 +105,17 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
     if (status && status >= 400 && status < 500) {
       return reply.status(status).send({ code: error.code ?? 'bad_request' });
     }
-    request.log.error({ err: { message: error.message, stack: error.stack } }, 'unhandled error');
+    // node-postgres errors carry the SQLSTATE (Drizzle wraps them in `cause`): log it so the cause is
+    // visible in the function logs instead of only "Something went wrong".
+    const pg = ((error as { cause?: unknown }).cause ?? error) as { code?: unknown; message?: string; detail?: string };
+    const sqlState = typeof pg.code === 'string' && /^[0-9A-Z]{5}$/.test(pg.code) ? pg.code : undefined;
+    const route = request.routeOptions.url ?? request.url.split('?')[0];
+    if (sqlState === '42703' || sqlState === '42P01') {
+      // Undefined column / table: the code is newer than the database. Vercel never migrates on deploy.
+      request.log.error({ route, sqlState, db: pg.message ?? error.message }, 'database schema is behind the code: run `pnpm db:migrate` against this DATABASE_URL');
+      return reply.status(503).send({ code: 'database_schema_outdated' });
+    }
+    request.log.error({ route, sqlState, err: { message: error.message, detail: pg.detail, stack: error.stack } }, 'unhandled error');
     return reply.status(500).send({ code: 'internal_error' });
   });
 
