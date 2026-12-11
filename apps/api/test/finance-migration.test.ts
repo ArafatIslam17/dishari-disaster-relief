@@ -46,7 +46,7 @@ describe('Migration 0005: finance ledger on existing data', () => {
       ('0190a000-0000-7000-8000-000000000004', 300, 'DSH-2026-DDDDDD', 'failed', null)`);
 
     // A database on 0004 (production before the finance release) reports 0005 and every later migration as pending.
-    expect(await schemaStatus(db)).toEqual({ upToDate: false, expected: '0006_sos_emergency', pending: ['0005_finance_ledger', '0006_sos_emergency'] });
+    expect(await schemaStatus(db)).toEqual({ upToDate: false, expected: '0007_sos_public', pending: ['0005_finance_ledger', '0006_sos_emergency', '0007_sos_public'] });
     await migrateFrom(MIGRATIONS_DIR);
     expect((await schemaStatus(db)).upToDate).toBe(true);
 

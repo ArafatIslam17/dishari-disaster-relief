@@ -510,7 +510,7 @@ describe('Health: schema and payment diagnostics', () => {
     const r = await env.app.inject({ method: 'GET', url: '/api/health' });
     const body = r.json() as { ok: boolean; schema: { upToDate: boolean; expected: string; pending: string[] }; payments: { configured: boolean } };
     expect(body.ok).toBe(true);
-    expect(body.schema).toEqual({ upToDate: true, expected: '0006_sos_emergency', pending: [] });
+    expect(body.schema).toEqual({ upToDate: true, expected: '0007_sos_public', pending: [] });
     expect(typeof body.payments.configured).toBe('boolean');
   });
 });

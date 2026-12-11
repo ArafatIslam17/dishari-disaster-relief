@@ -6,6 +6,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Siren } from 'lucide-react';
+import { useToast } from '../ui/kit';
 import { formatNumber } from '../i18n';
 import type { OperationSummary } from '../layouts';
 import { uploadMedia } from './media';
@@ -18,6 +19,7 @@ export const OPEN_SOS_EVENT = 'relief:sos-open';
 
 export function SosFab({ operation: current }: { operation: OperationSummary | null }) {
   const { t } = useTranslation();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const queue = useSosQueue();
   const waiting = queue.filter((q) => q.state !== 'failed').length;
@@ -30,8 +32,8 @@ export function SosFab({ operation: current }: { operation: OperationSummary | n
       void (async () => {
         for (const f of files ?? []) await uploadMedia(emergency.id, f, undefined, () => undefined).catch(() => undefined);
       })();
-    });
-  }, []);
+    }, (reference) => toast(t('sos.guest.sentLater', { ref: reference })));
+  }, [toast, t]);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);

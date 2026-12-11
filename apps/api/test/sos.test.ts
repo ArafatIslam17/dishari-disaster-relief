@@ -469,6 +469,114 @@ describe('retention', () => {
   });
 });
 
+describe('public SOS (no account)', () => {
+  const guestInput = (extra: Record<string, unknown> = {}) => ({
+    clientRequestId: uuidv7(),
+    operationId: w.operationId,
+    category: 'flood',
+    peopleAffected: 3,
+    addressText: 'Near the old bridge, Fulgazi',
+    contactMobile: '01911222333',
+    contactName: 'Passer By',
+    ...extra,
+  });
+  const send = (body: unknown) => env.app.inject({ method: 'POST', url: '/api/sos/public', payload: body as Record<string, unknown> });
+
+  it('saves a report from a visitor with no session, notifies responders, and shows staff how to reach them', async () => {
+    const r = await send(guestInput());
+    expect(r.statusCode).toBe(201);
+    const body = r.json() as { created: boolean; reference: string; status: string };
+    expect(body).toMatchObject({ created: true, status: 'pending' });
+    expect(body.reference).toMatch(/^SOS-[2-9A-Z]{6}$/);
+
+    const row = await queryOne<{ id: string; reporter_id: string | null; guest_mobile: string; location_source: string }>(
+      db(),
+      sql`select emergency_id as id, reporter_id, guest_mobile, location_source from emergency where reference = ${body.reference}`,
+    );
+    expect(row).toMatchObject({ reporter_id: null, guest_mobile: '01911222333', location_source: 'address' });
+    for (const s of [w.orgA.volunteer, w.orgA.coordinator, w.opAdmin]) {
+      expect((await notificationsOf(s)).some((n) => n.type === 'sos.new' && n.params.ref === body.reference)).toBe(true);
+    }
+    const event = await queryOne<{ actor_role: string; actor_user_id: string | null }>(db(), sql`select actor_role, actor_user_id from emergency_status_event where emergency_id = ${row?.id}`);
+    expect(event).toEqual({ actor_role: 'PUBLIC', actor_user_id: null });
+    const audit = await queryOne<{ details: Record<string, unknown> }>(db(), sql`select details from audit_log where action = 'sos.created' and entity_id = ${row?.id}`);
+    expect(audit?.details).toMatchObject({ public: true });
+    expect(JSON.stringify(audit?.details)).not.toContain('01911222333');
+
+    // Staff and the volunteer who holds it can call the reporter; an unrelated volunteer cannot.
+    const asCoordinator = await w.client.call<SosBody>('GET', `/api/sos/${row?.id}`, { session: w.orgA.coordinator });
+    expect(asCoordinator.body.emergency.reporter).toMatchObject({ mobile: '01911222333', name: 'Passer By', id: null });
+    const asVolunteer = await w.client.call<SosBody>('GET', `/api/sos/${row?.id}`, { session: w.orgA.volunteer });
+    expect(asVolunteer.body.emergency.reporter.mobile).toBeNull();
+    // The normal workflow carries on: claim, then resolve, with nobody to notify.
+    expect((await w.client.call('POST', `/api/sos/${row?.id}/claim`, { session: w.orgA.volunteer, body: {} })).status).toBe(200);
+    const held = await w.client.call<SosBody>('GET', `/api/sos/${row?.id}`, { session: w.orgA.volunteer });
+    expect(held.body.emergency.reporter.mobile).toBe('01911222333');
+    expect((await w.client.call('POST', `/api/sos/${row?.id}/release`, { session: w.orgA.volunteer, body: {} })).status).toBe(200);
+    expect((await w.client.call('POST', `/api/sos/${row?.id}/cancel`, { session: w.opAdmin, body: { reason: 'Test report' } })).status).toBe(200);
+    // No account, so no one but staff can open it.
+    expect((await w.client.call('GET', `/api/sos/${row?.id}`, { session: observer })).status).toBe(404);
+  });
+
+  it('returns the first SOS when the same request is sent again', async () => {
+    const input = guestInput({ contactMobile: '01911222334' });
+    const first = (await send(input)).json() as { reference: string };
+    const again = await send(input);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ created: false, reference: first.reference });
+    const n = await queryOne<{ n: number }>(db(), sql`select count(*)::int as n from emergency where client_request_id = ${input.clientRequestId}`);
+    expect(n?.n).toBe(1);
+  });
+
+  it('needs a valid phone number and a location or address', async () => {
+    expect((await send(guestInput({ contactMobile: '12345', clientRequestId: uuidv7() }))).statusCode).toBe(400);
+    expect((await send(guestInput({ contactMobile: undefined }))).statusCode).toBe(400);
+    const noPlace = await send(guestInput({ addressText: undefined }));
+    expect(noPlace.statusCode).toBe(400);
+    expect(noPlace.body).toContain('location_required');
+  });
+
+  it('stores nothing for a bot that fills the hidden field', async () => {
+    const before = await queryOne<{ n: number }>(db(), sql`select count(*)::int as n from emergency`);
+    const r = await send(guestInput({ website: 'http://spam.example', contactMobile: '01911222335' }));
+    expect(r.statusCode).toBe(201);
+    expect((await queryOne<{ n: number }>(db(), sql`select count(*)::int as n from emergency`))?.n).toBe(before?.n);
+  });
+
+  it('limits open reports per phone number, and can be switched off separately from signed-in SOS', async () => {
+    const mobile = '01911222336';
+    for (let i = 0; i < 3; i++) expect((await send(guestInput({ contactMobile: mobile }))).statusCode).toBe(201);
+    const over = await send(guestInput({ contactMobile: mobile }));
+    expect(over.statusCode).toBe(409);
+    expect(over.body).toContain('too_many_open_sos');
+
+    const settings = (await w.client.call<{ settings: Record<string, unknown> }>('GET', '/api/sos/settings', { session: w.sysadmin })).body.settings;
+    expect(settings.publicSosEnabled).toBe(true);
+    await w.client.call('PUT', '/api/sos/settings', { session: w.sysadmin, body: { ...settings, publicSosEnabled: false } });
+    const off = await send(guestInput({ contactMobile: '01911222337' }));
+    expect(off.statusCode).toBe(503);
+    expect(off.body).toContain('sos_disabled');
+    // Signed-in Observers are unaffected.
+    expect((await create(observer2, { category: 'other' })).status).toBe('pending');
+    await w.client.call('PUT', '/api/sos/settings', { session: w.sysadmin, body: settings });
+  });
+
+  it('refuses a closed or unknown operation', async () => {
+    expect((await send(guestInput({ operationId: uuidv7(), contactMobile: '01911222338' }))).statusCode).toBe(404);
+  });
+
+  it('removes the contact details with the rest of the personal data on retention', async () => {
+    const ref = ((await send(guestInput({ contactMobile: '01911222339' }))).json() as { reference: string }).reference;
+    const id = (await queryOne<{ id: string }>(db(), sql`select emergency_id as id from emergency where reference = ${ref}`))?.id;
+    await w.client.call('POST', `/api/sos/${id}/cancel`, { session: w.opAdmin, body: { reason: 'Test report' } });
+    await advance(91 * 86_400_000);
+    await runRetention(env.runtime.ctx);
+    const row = await queryOne<Record<string, unknown>>(db(), sql`select guest_name, guest_mobile, address_text, redacted_at from emergency where emergency_id = ${id}`);
+    expect(row).toMatchObject({ guest_name: null, guest_mobile: null, address_text: null });
+    expect(row?.redacted_at).not.toBeNull();
+  });
+});
+
 describe('S3-compatible storage signing', () => {
   it('matches the AWS SigV4 presigned URL example', () => {
     const s3 = new S3MediaStorage({

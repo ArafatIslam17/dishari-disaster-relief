@@ -1,6 +1,7 @@
 /** Typed calls for the SOS API (/api/sos/*). Shapes mirror apps/api/src/services/emergency.ts `present`. */
 import type {
   CreateEmergencyInput,
+  CreatePublicEmergencyInput,
   EmergencyCategory,
   EmergencyPriority,
   EmergencySettings,
@@ -140,6 +141,9 @@ export const sosApi = {
       signal,
     ),
   create: (input: CreateEmergencyInput) => api.post<{ created: boolean; emergency: SosView }>('/api/sos', input),
+  /** From the public page, without an account: answers with the reference only. */
+  createPublic: (input: CreatePublicEmergencyInput) => api.post<{ created: boolean; reference: string; status: string }>('/api/sos/public', input),
+  publicConfig: (signal?: AbortSignal) => api.get<{ enabled: boolean }>('/api/sos/public-config', signal),
   list: (view: SosListView, operationId?: string, signal?: AbortSignal) =>
     api.get<{ emergencies: SosView[]; serverTime: string }>(`/api/sos?view=${view}${operationId ? `&operationId=${enc(operationId)}` : ''}`, signal),
   stats: (operationId?: string, signal?: AbortSignal) =>

@@ -10,14 +10,15 @@
  * the page is open and upload after the SOS is saved.
  */
 import { useSyncExternalStore } from 'react';
-import type { CreateEmergencyInput } from '@relief/shared';
+import type { CreateEmergencyInput, CreatePublicEmergencyInput } from '@relief/shared';
 import { ApiError } from '../api/client';
 import { sosApi, type SosView } from './api';
 import type { PickedMedia } from './media';
 
 export interface QueuedSos {
   clientRequestId: string;
-  input: CreateEmergencyInput;
+  /** A public report (no account) carries the reporter's phone number; it is sent without a session. */
+  input: CreateEmergencyInput | CreatePublicEmergencyInput;
   queuedAt: string;
   state: 'waiting' | 'sending' | 'failed';
   attempts: number;
@@ -78,8 +79,12 @@ export function isTransient(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 0 || err.status === 429 || err.status >= 500) && err.code !== 'sos_disabled';
 }
 
+const isPublic = (input: QueuedSos['input']): input is CreatePublicEmergencyInput => 'contactMobile' in input;
+
 export type SendOutcome =
   | { kind: 'sent'; emergency: SosView; created: boolean }
+  /** A public report was saved; there is no account to track it with, so only its reference comes back. */
+  | { kind: 'receipt'; reference: string; created: boolean }
   | { kind: 'queued' }
   | { kind: 'failed'; error: unknown };
 
@@ -87,13 +92,18 @@ export type SendOutcome =
  * Sends one SOS. On a transient failure the report is kept as "waiting"; on a refusal it is
  * "failed". Only a server answer with the saved SOS counts as sent.
  */
-export async function sendSos(input: CreateEmergencyInput): Promise<SendOutcome> {
+export async function sendSos(input: CreateEmergencyInput | CreatePublicEmergencyInput): Promise<SendOutcome> {
   const id = input.clientRequestId;
   if (read().some((q) => q.clientRequestId === id)) update(id, { input });
   else write([...read(), { clientRequestId: id, input, queuedAt: new Date().toISOString(), state: 'waiting', attempts: 0 }]);
   const entry = read().find((q) => q.clientRequestId === id);
   update(id, { state: 'sending', attempts: (entry?.attempts ?? 0) + 1, errorCode: undefined });
   try {
+    if (isPublic(input)) {
+      const res = await sosApi.createPublic(input);
+      write(read().filter((q) => q.clientRequestId !== id));
+      return { kind: 'receipt', reference: res.reference, created: res.created };
+    }
     const res = await sosApi.create(input);
     write(read().filter((q) => q.clientRequestId !== id));
     return { kind: 'sent', emergency: res.emergency, created: res.created };
@@ -113,13 +123,14 @@ export async function sendSos(input: CreateEmergencyInput): Promise<SendOutcome>
 
 let flushing = false;
 /** Sends every waiting report, one at a time. Returns what was sent (for follow-up media uploads). */
-export async function flushQueue(onSent?: (clientRequestId: string, emergency: SosView) => void): Promise<void> {
+export async function flushQueue(onSent?: (clientRequestId: string, emergency: SosView) => void, onReceipt?: (reference: string) => void): Promise<void> {
   if (flushing || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
   flushing = true;
   try {
     for (const q of read().filter((x) => x.state === 'waiting')) {
       const outcome = await sendSos(q.input);
       if (outcome.kind === 'sent') onSent?.(q.clientRequestId, outcome.emergency);
+      if (outcome.kind === 'receipt') onReceipt?.(outcome.reference);
       if (outcome.kind === 'queued') break; // still offline: stop until the next attempt
     }
   } finally {

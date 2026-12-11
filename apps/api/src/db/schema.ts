@@ -906,9 +906,11 @@ export const emergency = pgTable(
       .notNull()
       .references(() => operation.id),
     areaId: uuid('area_id').references(() => area.id),
-    reporterId: uuid('reporter_id')
-      .notNull()
-      .references(() => appUser.id),
+    /** Null for a report sent from the public page by someone without an account (see guestMobile). */
+    reporterId: uuid('reporter_id').references(() => appUser.id),
+    /** Contact details of a public (no account) reporter; removed by retention like the location. */
+    guestName: varchar('guest_name', { length: 80 }),
+    guestMobile: varchar('guest_mobile', { length: 15 }),
     /** Client-generated id; a retried submit returns the first SOS (duplicate protection). */
     clientRequestId: uuid('client_request_id').notNull(),
     category: varchar('category', { length: 20 }).notNull(),
@@ -952,6 +954,14 @@ export const emergency = pgTable(
   (t) => [
     uniqueIndex('emergency_reference_uq').on(t.reference),
     uniqueIndex('emergency_client_request_uq').on(t.reporterId, t.clientRequestId),
+    // Public reports have no reporter, so the same request id is made unique on its own.
+    uniqueIndex('emergency_guest_request_uq')
+      .on(t.clientRequestId)
+      .where(sql`${t.reporterId} is null`),
+    index('emergency_guest_mobile_idx')
+      .on(t.guestMobile, t.createdAt)
+      .where(sql`${t.guestMobile} is not null`),
+    check('emergency_reporter_ck', sql`${t.reporterId} is not null or ${t.guestMobile} is not null or ${t.redactedAt} is not null`),
     index('emergency_op_status_idx').on(t.operationId, t.status, t.createdAt),
     index('emergency_reporter_idx').on(t.reporterId, t.createdAt),
     index('emergency_assignee_idx').on(t.assignedVolunteerId, t.status),
@@ -1092,6 +1102,8 @@ export const emergencySetting = pgTable(
   {
     id: integer('id').primaryKey(),
     sosEnabled: boolean('sos_enabled').notNull().default(true),
+    /** Whether visitors without an account may send an SOS from the public page. */
+    publicSosEnabled: boolean('public_sos_enabled').notNull().default(true),
     escalateAfterMinutes: integer('escalate_after_minutes').notNull().default(10),
     shareReporterPhone: boolean('share_reporter_phone').notNull().default(true),
     maxOpenPerReporter: integer('max_open_per_reporter').notNull().default(3),

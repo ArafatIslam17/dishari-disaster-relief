@@ -3,7 +3,7 @@
  * The server enforces every rule here again; the client copy only shapes the interface.
  */
 import { z } from 'zod';
-import { isoDateTime, uuidSchema } from './schemas.js';
+import { isoDateTime, phoneSchema, uuidSchema } from './schemas.js';
 
 export const EMERGENCY_CATEGORIES = [
   'trapped',
@@ -192,8 +192,7 @@ export const deviceFixSchema = latLngSchema.extend({
   capturedAt: isoDateTime,
 });
 
-export const createEmergencySchema = z
-  .object({
+const emergencyFields = {
     /** Client-generated id: a retried or queued submit returns the first SOS instead of a second one. */
     clientRequestId: uuidSchema,
     operationId: uuidSchema,
@@ -208,9 +207,28 @@ export const createEmergencySchema = z
     addressText: optionalText(300),
     /** When the reporter pressed Send (a queued SOS is submitted later). */
     reportedAt: isoDateTime.optional(),
-  })
-  .refine((v) => !!v.location || (v.addressText?.length ?? 0) >= 3, { path: ['location'], message: 'location_required' });
+};
+
+const needsLocation = (v: { location?: unknown; addressText?: string }) => !!v.location || (v.addressText?.length ?? 0) >= 3;
+
+export const createEmergencySchema = z
+  .object(emergencyFields)
+  .refine(needsLocation, { path: ['location'], message: 'location_required' });
 export type CreateEmergencyInput = z.input<typeof createEmergencySchema>;
+
+/**
+ * An SOS from the public page, by someone without an account. A phone number is required (it is the
+ * only way responders can reach them). `website` is a honeypot: real people never see or fill it.
+ */
+export const createPublicEmergencySchema = z
+  .object({
+    ...emergencyFields,
+    contactMobile: phoneSchema,
+    contactName: optionalText(80),
+    website: z.string().max(200).optional(),
+  })
+  .refine(needsLocation, { path: ['location'], message: 'location_required' });
+export type CreatePublicEmergencyInput = z.input<typeof createPublicEmergencySchema>;
 
 export const emergencyListQuerySchema = z.object({
   operationId: uuidSchema.optional(),
@@ -251,6 +269,8 @@ export const emergencyMediaInitSchema = z.object({
 
 export const emergencySettingsSchema = z.object({
   sosEnabled: z.boolean(),
+  /** Visitors without an account may send an SOS from the public page. */
+  publicSosEnabled: z.boolean(),
   escalateAfterMinutes: z.number().int().min(2).max(24 * 60),
   shareReporterPhone: z.boolean(),
   maxOpenPerReporter: z.number().int().min(1).max(20),

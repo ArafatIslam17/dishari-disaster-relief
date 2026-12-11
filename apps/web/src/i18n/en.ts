@@ -62,6 +62,8 @@ export const en = {
   select: { placeholder: 'Choose…', search: 'Search options', empty: 'No options available', noMatch: 'No option matches your search' },
   errors: {
     sos_disabled: 'The SOS service is switched off for now. Please call 999.',
+    sos_rate_limited: 'Too many SOS reports came from this number in a short time. Please call 999.',
+    operation_not_found: 'That operation was not found.',
     too_many_open_sos: 'You already have {{max}} open SOS reports. Withdraw one that is no longer needed, or wait for responders.',
     area_not_in_operation: 'That ward is not part of this operation.',
     sos_reference_exhausted: 'The SOS could not be saved. Please try again.',
@@ -1430,6 +1432,18 @@ export const en = {
       assigned: 'Assigned',
       reassigned: 'Reassigned',
       system: 'System',
+      public: 'From the public page (no account)',
+    },
+    guest: {
+      notice: 'You can send an SOS without an account. Give a phone number so responders can reach you.',
+      contactTitle: 'How responders can reach you',
+      phone: 'Your mobile number',
+      phoneHelp: 'Responders will call this number. 11 digits, starting with 01.',
+      phoneInvalid: 'Enter a Bangladeshi mobile number, 11 digits starting with 01.',
+      name: 'Your name (optional)',
+      privacy: 'Only this operation’s coordinators and administrators, and the volunteer who takes your SOS, can see your number. It is removed after the retention period.',
+      receiptHelp: 'Write the reference down. Without an account there is no tracking page: a responder will phone you, so keep your phone on and close by.',
+      sentLater: 'Your SOS was sent now that the connection is back. Reference {{ref}}.',
     },
     field: {
       title: 'SOS requests',
@@ -1484,6 +1498,7 @@ export const en = {
     settings: {
       title: 'SOS settings',
       enabled: 'Accept new SOS requests',
+      publicEnabled: 'Accept SOS from the public page, without an account',
       escalateAfter: 'Escalate when nobody takes an SOS within (minutes)',
       sharePhone: 'Show the reporter’s phone number to the volunteer handling the SOS',
       maxOpen: 'Open SOS allowed per observer',

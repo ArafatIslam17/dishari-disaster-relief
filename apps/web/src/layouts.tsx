@@ -433,6 +433,7 @@ export function PublicDashboardLayout() {
   const { t } = useTranslation();
   const { open, setOpen, navRef, toggleRef } = useDrawer();
   const { sectionsRef, mainRef } = useDashMotion();
+  const { current } = useOperation();
   const items = navFor(PORTAL_NAV, null);
   return (
     <div className="dash dash-public">
@@ -481,6 +482,8 @@ export function PublicDashboardLayout() {
           </div>
         </main>
       </div>
+      {/* Anyone on the public page can reach help: an SOS needs no account here (phone number instead). */}
+      <SosFab operation={current} />
     </div>
   );
 }

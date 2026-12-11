@@ -19,6 +19,7 @@ import {
   availabilitySchema,
   canTransition,
   createEmergencySchema,
+  createPublicEmergencySchema,
   defaultPriority,
   emergencyAssignSchema,
   emergencyListQuerySchema,
@@ -41,7 +42,7 @@ import { z } from 'zod';
 import { assertActive, authOf, operationAccess, requireAuth, requireOperationAdmin } from '../auth/guard.js';
 import type { AuthInfo } from '../context.js';
 import { query, queryOne, type DbOrTx, type Tx } from '../db/client.js';
-import { audit } from '../lib/audit.js';
+import { SYSTEM_ACTOR, audit } from '../lib/audit.js';
 import { AppError, badRequest, conflictError, forbidden, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import {
@@ -87,7 +88,8 @@ function checkVersion(row: EmergencyRow, version: number | undefined): void {
   if (version !== undefined && version !== row.version) throw conflictError('sos_changed', { version: row.version });
 }
 
-const reporterOf = (row: EmergencyRow) => [{ id: row.reporter_id, role: 'OBSERVER' as Role }];
+// A public (no account) reporter cannot receive in-app notifications; staff reach them by phone.
+const reporterOf = (row: EmergencyRow) => (row.reporter_id ? [{ id: row.reporter_id, role: 'OBSERVER' as Role }] : []);
 const assigneeOf = (row: EmergencyRow) => [{ id: row.assigned_volunteer_id as string, role: row.assignee_role ?? ('FIELD_VOLUNTEER' as Role) }];
 
 export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
@@ -141,6 +143,12 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
+  // Public page: whether visitors without an account can send an SOS right now. No session needed.
+  app.get('/api/sos/public-config', async () => {
+    const settings = await loadSettings(ctx.db);
+    return { enabled: settings.sosEnabled && settings.publicSosEnabled };
+  });
+
   app.get('/api/sos/areas', { preHandler: anyone }, async (request) => {
     const auth = authOf(request);
     const { operationId } = z.object({ operationId: uuidSchema }).parse(request.query);
@@ -153,30 +161,23 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     return { areas };
   });
 
-  // ------------------------------------------------------------------ create (Observer)
-  app.post('/api/sos', { preHandler: observer, config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (request, reply) => {
-    const auth = authOf(request);
-    const input = parse(createEmergencySchema, request.body);
-    const access = await operationAccess(ctx, auth, input.operationId);
-    assertActive(access);
-    const settings = await loadSettings(ctx.db);
-    if (!settings.sosEnabled) throw new AppError(503, 'sos_disabled');
+  // ------------------------------------------------------------------ create
+  type NewSos = z.output<typeof createEmergencySchema>;
+  type Reporter = { auth: AuthInfo } | { guest: { mobile: string; name?: string } };
 
-    // Duplicate protection: the same client request id always answers with the first SOS.
-    const byRequest = sql`select emergency_id as id from emergency where reporter_id = ${auth.userId} and client_request_id = ${input.clientRequestId}`;
-    const existing = await queryOne<{ id: string }>(ctx.db, byRequest);
-    if (existing) return reply.status(200).send({ created: false, emergency: await view(auth, existing.id) });
-
-    const [{ open } = { open: 0 }] = await query<{ open: number }>(
-      ctx.db,
-      sql`select count(*)::int as open from emergency e where e.reporter_id = ${auth.userId} and ${OPEN_SQL}`,
-    );
-    if (open >= settings.maxOpenPerReporter) throw conflictError('too_many_open_sos', { max: settings.maxOpenPerReporter });
-    if (input.areaId) {
-      const area = await queryOne(ctx.db, sql`select 1 from area where area_id = ${input.areaId} and operation_id = ${input.operationId}`);
-      if (!area) throw badRequest('area_not_in_operation');
-    }
-
+  /**
+   * Saves a new pending SOS and, in the same transaction, its first status event, its escalation
+   * timer, the audit entry and the in-app notices to responders. `existing` finds an earlier SOS with
+   * the same client request id (a retry or a raced duplicate), which is then returned instead.
+   */
+  async function insertEmergency(
+    input: NewSos,
+    settings: EmergencySettings,
+    reporter: Reporter,
+    existing: SQL,
+  ): Promise<{ id: string; created: boolean }> {
+    const auth = 'auth' in reporter ? reporter.auth : null;
+    const guest = 'guest' in reporter ? reporter.guest : null;
     const now = ctx.now();
     const loc = input.location;
     // Honest location: a device fix keeps its accuracy; a placed pin claims none; an address has no coordinates.
@@ -193,11 +194,12 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
         const inserted = await ctx.db.transaction(async (tx) => {
           const rows = await query<{ id: string }>(
             tx,
-            sql`insert into emergency (emergency_id, reference, operation_id, area_id, reporter_id, client_request_id, category, priority,
-                                       status, description, assistance_needed, people_affected, additional_info, location_source,
-                                       latitude, longitude, accuracy_m, location_captured_at, device_lat, device_lng, device_accuracy_m,
-                                       address_text, escalate_due_at, reported_at, created_at, updated_at)
-                values (${id}, ${reference}, ${input.operationId}, ${input.areaId ?? null}, ${auth.userId}, ${input.clientRequestId},
+            sql`insert into emergency (emergency_id, reference, operation_id, area_id, reporter_id, guest_name, guest_mobile, client_request_id,
+                                       category, priority, status, description, assistance_needed, people_affected, additional_info,
+                                       location_source, latitude, longitude, accuracy_m, location_captured_at, device_lat, device_lng,
+                                       device_accuracy_m, address_text, escalate_due_at, reported_at, created_at, updated_at)
+                values (${id}, ${reference}, ${input.operationId}, ${input.areaId ?? null}, ${auth?.userId ?? null},
+                        ${guest?.name ?? null}, ${guest?.mobile ?? null}, ${input.clientRequestId},
                         ${input.category}, ${priority}, 'pending', ${input.description ?? null}, ${input.assistanceNeeded ?? null},
                         ${input.peopleAffected ?? null}, ${input.additionalInfo ?? null}, ${source},
                         ${loc ? loc.lat.toFixed(6) : null}, ${loc ? loc.lng.toFixed(6) : null},
@@ -211,32 +213,102 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
           );
           if (rows.length === 0) return false;
           const ref = { id, reference, category: input.category };
-          await recordStatusEvent(tx, ref, null, 'pending', 'created', auth, null, ctx.now());
+          await recordStatusEvent(tx, ref, null, 'pending', 'created', auth, null, ctx.now(), 'PUBLIC');
           await scheduleEscalation(tx, id, escalateDue);
-          await audit(tx, ctx.crypto, actorOf(auth), {
+          await audit(tx, ctx.crypto, auth ? actorOf(auth) : SYSTEM_ACTOR, {
             action: 'sos.created',
             entityType: 'emergency',
             entityId: id,
             operationId: input.operationId,
-            // No description, coordinates or address in the audit trail: only what kind of report it was.
-            details: { reference, category: input.category, priority, locationSource: source, hasCoordinates: !!loc },
+            // No description, coordinates, address or phone in the audit trail: only what kind of report it was.
+            details: { reference, category: input.category, priority, locationSource: source, hasCoordinates: !!loc, public: !!guest },
           });
           await notifySos(tx, await responderRecipients(tx, input.operationId), 'sos.new', ref, { priority });
           const admins = (await escalationRecipients(tx, input.operationId, 0)).filter((r) => r.role === 'OPERATION_ADMINISTRATOR');
           await notifySos(tx, admins, 'sos.new', ref, { priority });
           return true;
         });
-        if (inserted) break;
+        if (inserted) {
+          ctx.kickJobs();
+          return { id, created: true };
+        }
       } catch (err) {
         if (pgCode(err) !== '23505' || attempt >= 4) throw err;
       }
       // Nothing inserted: either a concurrent retry of the same request won, or the reference clashed.
-      const raced = await queryOne<{ id: string }>(ctx.db, byRequest);
-      if (raced) return reply.status(200).send({ created: false, emergency: await view(auth, raced.id) });
+      const raced = await queryOne<{ id: string }>(ctx.db, existing);
+      if (raced) return { id: raced.id, created: false };
       if (attempt >= 4) throw new AppError(503, 'sos_reference_exhausted');
     }
-    ctx.kickJobs();
-    return reply.status(201).send({ created: true, emergency: await view(auth, id) });
+  }
+
+  async function assertAreaInOperation(input: NewSos): Promise<void> {
+    if (!input.areaId) return;
+    const area = await queryOne(ctx.db, sql`select 1 from area where area_id = ${input.areaId} and operation_id = ${input.operationId}`);
+    if (!area) throw badRequest('area_not_in_operation');
+  }
+
+  // Create (Observer, signed in)
+  app.post('/api/sos', { preHandler: observer, config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const auth = authOf(request);
+    const input = parse(createEmergencySchema, request.body);
+    const access = await operationAccess(ctx, auth, input.operationId);
+    assertActive(access);
+    const settings = await loadSettings(ctx.db);
+    if (!settings.sosEnabled) throw new AppError(503, 'sos_disabled');
+
+    // Duplicate protection: the same client request id always answers with the first SOS.
+    const byRequest = sql`select emergency_id as id from emergency where reporter_id = ${auth.userId} and client_request_id = ${input.clientRequestId}`;
+    const earlier = await queryOne<{ id: string }>(ctx.db, byRequest);
+    if (earlier) return reply.status(200).send({ created: false, emergency: await view(auth, earlier.id) });
+
+    const [{ open } = { open: 0 }] = await query<{ open: number }>(
+      ctx.db,
+      sql`select count(*)::int as open from emergency e where e.reporter_id = ${auth.userId} and ${OPEN_SQL}`,
+    );
+    if (open >= settings.maxOpenPerReporter) throw conflictError('too_many_open_sos', { max: settings.maxOpenPerReporter });
+    await assertAreaInOperation(input);
+
+    const { id, created } = await insertEmergency(input, settings, { auth }, byRequest);
+    return reply.status(created ? 201 : 200).send({ created, emergency: await view(auth, id) });
+  });
+
+  /**
+   * Create from the public page, by someone without an account. Nothing here reads a session. Because
+   * anyone can call it: a per-address rate limit, a hidden honeypot field, a limit on open and recent
+   * reports per phone number, an on/off switch for System Administrators, and no media upload (media
+   * needs an account). It answers with the reference only; there is no tracking page without an account.
+   */
+  app.post('/api/sos/public', { config: { rateLimit: { max: 4, timeWindow: '10 minutes' } } }, async (request, reply) => {
+    const input = parse(createPublicEmergencySchema, request.body);
+    // Bots fill hidden fields. Answer as if it worked, so they learn nothing, and store nothing.
+    if (input.website) return reply.status(201).send({ created: true, reference: 'SOS-000000' });
+
+    const settings = await loadSettings(ctx.db);
+    if (!settings.sosEnabled || !settings.publicSosEnabled) throw new AppError(503, 'sos_disabled');
+    const op = await queryOne<{ status: string }>(ctx.db, sql`select status from operation where operation_id = ${input.operationId}`);
+    if (!op) throw notFound('operation_not_found');
+    if (op.status !== 'active') throw forbidden('operation_closed');
+
+    const byRequest = sql`select emergency_id as id from emergency where reporter_id is null and client_request_id = ${input.clientRequestId}`;
+    const refOf = async (emergencyId: string) =>
+      (await queryOne<{ reference: string; status: string }>(ctx.db, sql`select reference, status from emergency where emergency_id = ${emergencyId}`)) as { reference: string; status: string };
+    const earlier = await queryOne<{ id: string }>(ctx.db, byRequest);
+    if (earlier) return reply.status(200).send({ created: false, ...(await refOf(earlier.id)) });
+
+    const since = new Date(ctx.now().getTime() - 3_600_000);
+    const [{ open, recent } = { open: 0, recent: 0 }] = await query<{ open: number; recent: number }>(
+      ctx.db,
+      sql`select count(*) filter (where ${OPEN_SQL})::int as open, count(*) filter (where e.created_at >= ${since})::int as recent
+            from emergency e where e.guest_mobile = ${input.contactMobile}`,
+    );
+    if (open >= settings.maxOpenPerReporter) throw conflictError('too_many_open_sos', { max: settings.maxOpenPerReporter });
+    if (recent >= 6) throw new AppError(429, 'sos_rate_limited');
+    await assertAreaInOperation(input);
+
+    const guest = { mobile: input.contactMobile, name: input.contactName };
+    const { id, created } = await insertEmergency(input, settings, { guest }, byRequest);
+    return reply.status(created ? 201 : 200).send({ created, ...(await refOf(id)) });
   });
 
   // ------------------------------------------------------------------ list, stats, detail
@@ -860,9 +932,9 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     const input = parse(emergencySettingsSchema, request.body);
     const before = await loadSettings(ctx.db);
     await ctx.db.execute(
-      sql`insert into emergency_setting (id, sos_enabled, escalate_after_minutes, share_reporter_phone, max_open_per_reporter, updated_by, updated_at)
-          values (1, ${input.sosEnabled}, ${input.escalateAfterMinutes}, ${input.shareReporterPhone}, ${input.maxOpenPerReporter}, ${auth.userId}, ${ctx.now()})
-          on conflict (id) do update set sos_enabled = excluded.sos_enabled, escalate_after_minutes = excluded.escalate_after_minutes,
+      sql`insert into emergency_setting (id, sos_enabled, public_sos_enabled, escalate_after_minutes, share_reporter_phone, max_open_per_reporter, updated_by, updated_at)
+          values (1, ${input.sosEnabled}, ${input.publicSosEnabled}, ${input.escalateAfterMinutes}, ${input.shareReporterPhone}, ${input.maxOpenPerReporter}, ${auth.userId}, ${ctx.now()})
+          on conflict (id) do update set sos_enabled = excluded.sos_enabled, public_sos_enabled = excluded.public_sos_enabled, escalate_after_minutes = excluded.escalate_after_minutes,
              share_reporter_phone = excluded.share_reporter_phone, max_open_per_reporter = excluded.max_open_per_reporter,
              updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
     );

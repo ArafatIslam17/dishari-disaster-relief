@@ -36,7 +36,9 @@ import {
   EMERGENCY_MEDIA_LIMITS,
   EMERGENCY_PRIORITIES,
   haversineMeters,
+  normalisePhone,
   type CreateEmergencyInput,
+  type CreatePublicEmergencyInput,
   type EmergencyCategory,
   type EmergencyPriority,
   type EmergencySettings,
@@ -300,12 +302,21 @@ const GEO_PROBLEMS: readonly GeoState[] = ['denied', 'unavailable', 'timeout', '
 
 export function SosDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const { current } = useOperation();
+  const { current, publicView: guest } = useOperation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const config = useApiData((signal) => sosApi.config(signal), []);
+  // On the public page there is no session: a visitor's report needs a phone number, takes no photos
+  // or videos (those need an account), and is answered with a reference instead of a tracking page.
+  const config = useApiData(async (signal) => {
+    if (guest) return { sosEnabled: (await sosApi.publicConfig(signal)).enabled, mediaEnabled: false };
+    const c = await sosApi.config(signal);
+    return { sosEnabled: c.sosEnabled, mediaEnabled: c.media.enabled };
+  }, [guest]);
   const operationId = current?.id;
-  const areas = useApiData((signal) => (operationId ? sosApi.areas(operationId, signal) : Promise.resolve({ areas: [] })), [operationId]);
+  const areas = useApiData(
+    (signal) => (operationId && !guest ? sosApi.areas(operationId, signal) : Promise.resolve({ areas: [] })),
+    [operationId, guest],
+  );
 
   // One id for this report, kept through every retry, so the server never stores it twice.
   const [clientRequestId] = useState(() => crypto.randomUUID());
@@ -317,6 +328,9 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
   const [additional, setAdditional] = useState('');
   const [areaId, setAreaId] = useState('');
   const [address, setAddress] = useState('');
+  const [contactMobile, setContactMobile] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [website, setWebsite] = useState(''); // honeypot: hidden from people
   const [geo, setGeo] = useState<GeoState>('idle');
   const [fix, setFix] = useState<DeviceFix | null>(null);
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
@@ -325,7 +339,9 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
   const [problems, setProblems] = useState<MediaProblem[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<{ kind: 'sent'; emergency: SosView; created: boolean } | { kind: 'queued' } | null>(null);
+  const [outcome, setOutcome] = useState<
+    { kind: 'sent'; emergency: SosView; created: boolean } | { kind: 'receipt'; reference: string; created: boolean } | { kind: 'queued' } | null
+  >(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
   useEffect(() => {
@@ -390,11 +406,13 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
     const found: Record<string, string> = {};
     if (!category) found.category = t('sos.form.required');
     if (!location && address.trim().length < 3) found.location = t('sos.form.locationRequired');
+    const phone = normalisePhone(contactMobile);
+    if (guest && !phone) found.contact = t('sos.guest.phoneInvalid');
     setErrors(found);
     if (Object.keys(found).length > 0 || !category) return;
     reportedAt.current ??= new Date().toISOString();
     const n = Number.parseInt(people, 10);
-    const input: CreateEmergencyInput = {
+    const base: CreateEmergencyInput = {
       clientRequestId,
       operationId: current.id,
       category,
@@ -408,11 +426,15 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
       ...(address.trim() ? { addressText: address.trim() } : {}),
       reportedAt: reportedAt.current,
     };
+    const input: CreateEmergencyInput | CreatePublicEmergencyInput =
+      guest && phone
+        ? { ...base, contactMobile: phone, ...(contactName.trim() ? { contactName: contactName.trim() } : {}), ...(website ? { website } : {}) }
+        : base;
     setBusy(true);
     setSubmitError(null);
     try {
       const result = await sendSos(input);
-      if (result.kind === 'sent') setOutcome(result);
+      if (result.kind === 'sent' || result.kind === 'receipt') setOutcome(result);
       else if (result.kind === 'queued') {
         if (files.length > 0) pendingFiles.set(clientRequestId, files);
         setOutcome({ kind: 'queued' });
@@ -427,7 +449,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const mediaEnabled = config.data?.media.enabled ?? false;
+  const mediaEnabled = config.data?.mediaEnabled ?? false;
   const mapPoint = pin ?? (fix ? { lat: fix.lat, lng: fix.lng } : null);
 
   return (
@@ -444,6 +466,8 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
       <div className="sos-dialog-body">
         {outcome?.kind === 'sent' ? (
           <SentPanel emergency={outcome.emergency} created={outcome.created} files={files} onClose={close} />
+        ) : outcome?.kind === 'receipt' ? (
+          <ReceiptPanel reference={outcome.reference} created={outcome.created} onClose={close} />
         ) : outcome?.kind === 'queued' ? (
           <div className="sos-result">
             <Notice tone="offline">
@@ -467,6 +491,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <form className="sos-form" onSubmit={(e) => void submit(e)} noValidate>
             <Notice tone="warn">{t('sos.disclaimer')}</Notice>
+            {guest && <p className="muted small">{t('sos.guest.notice')}</p>}
             {typeof navigator !== 'undefined' && navigator.onLine === false && <Notice tone="offline">{t('sos.queue.offline')}</Notice>}
 
             <fieldset className="sos-categories" aria-describedby={errors.category ? `${titleId}-cat-err` : undefined}>
@@ -554,6 +579,32 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
               <p className="muted small">{t('sos.privacy')}</p>
             </section>
 
+            {guest && (
+              <section className="sos-contact" aria-labelledby={`${titleId}-contact`}>
+                <h3 id={`${titleId}-contact`}>{t('sos.guest.contactTitle')}</h3>
+                <TextField
+                  label={t('sos.guest.phone')}
+                  help={t('sos.guest.phoneHelp')}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={20}
+                  value={contactMobile}
+                  onChange={(e) => setContactMobile(e.target.value)}
+                  error={errors.contact}
+                  required
+                />
+                <TextField label={t('sos.guest.name')} value={contactName} maxLength={80} autoComplete="name" onChange={(e) => setContactName(e.target.value)} />
+                <p className="muted small">{t('sos.guest.privacy')}</p>
+                <div className="sos-hp" aria-hidden="true">
+                  <label>
+                    Website
+                    <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+                  </label>
+                </div>
+              </section>
+            )}
+
             <details className="sos-details">
               <summary>{t('sos.form.details')}</summary>
               <div className="field">
@@ -566,6 +617,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
               <TextField label={t('sos.form.additional')} value={additional} maxLength={500} onChange={(e) => setAdditional(e.target.value)} />
             </details>
 
+            {!guest && (
             <section className="sos-media" aria-labelledby={`${titleId}-media`}>
               <h3 id={`${titleId}-media`}>{t('sos.media.title')}</h3>
               {config.data && !mediaEnabled ? (
@@ -601,6 +653,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
                 </>
               )}
             </section>
+            )}
 
             {submitError ? <ErrorState error={submitError} /> : null}
             {config.error ? <ErrorState error={config.error} onRetry={config.reload} /> : null}
@@ -672,6 +725,28 @@ function Thumb({ kind, url, name }: { kind: 'image' | 'video'; url: string; name
 }
 
 /** After the SOS is saved: the confirmation first, then each file uploads on its own with progress and retry. */
+/** What a visitor without an account sees after sending: the reference, and honest next steps. */
+function ReceiptPanel({ reference, created, onClose }: { reference: string; created: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="sos-result">
+      <Notice tone="ok">
+        <p>
+          <strong>{t('sos.result.sentTitle')}</strong>
+        </p>
+        <p>{created ? t('sos.result.sentBody', { ref: reference }) : t('sos.result.duplicate', { ref: reference })}</p>
+        <p>{t('sos.guest.receiptHelp')}</p>
+        <p className="muted small">{t('sos.disclaimer')}</p>
+      </Notice>
+      <div className="form-actions form-actions-end">
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          {t('common.close')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SentPanel({ emergency, created, files, onClose }: { emergency: SosView; created: boolean; files: PickedMedia[]; onClose: () => void }) {
   const { t } = useTranslation();
   const uploads = useUploads(emergency.id, files);
@@ -1167,7 +1242,7 @@ function SosDetailView({ detail, reload, base, now }: { detail: SosDetail; reloa
                 <p className="small muted">
                   <time dateTime={h.at}>{formatDateTime(h.at)}</time>
                   {' · '}
-                  {h.actorName ? t('sos.detail.by', { who: h.actorName }) : h.actorRole === 'SYSTEM' ? t('sos.history.system') : h.actorRole ? t(`roles.${h.actorRole}`) : ''}
+                  {h.actorName ? t('sos.detail.by', { who: h.actorName }) : h.actorRole === 'SYSTEM' ? t('sos.history.system') : h.actorRole === 'PUBLIC' ? t('sos.history.public') : h.actorRole ? t(`roles.${h.actorRole}`) : ''}
                 </p>
                 {h.note && <p className="small sos-text">{h.note}</p>}
               </div>
@@ -1663,6 +1738,10 @@ function SosSettingsCard() {
         <label className="check">
           <input type="checkbox" checked={s.sosEnabled} onChange={(ev) => set({ sosEnabled: ev.target.checked })} />
           {t('sos.settings.enabled')}
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={s.publicSosEnabled} onChange={(ev) => set({ publicSosEnabled: ev.target.checked })} />
+          {t('sos.settings.publicEnabled')}
         </label>
         <TextField
           label={t('sos.settings.escalateAfter')}

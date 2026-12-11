@@ -41,15 +41,15 @@ describe('Migration 0006: emergency SOS on existing data', () => {
     await db.execute(sql`insert into disaster_type (id, name_en, name_bn) values ('0190a000-0000-7000-8000-0000000000a1', 'Cyclone', 'ঘূর্ণিঝড়')`);
     await db.execute(sql`insert into app_user (user_id, full_name, mobile_number, password_hash, role, status)
                          values ('0190a000-0000-7000-8000-0000000000b1', 'Existing Observer', '01900000099', 'x', 'OBSERVER', 'active')`);
-    expect(await schemaStatus(db)).toEqual({ upToDate: false, expected: '0006_sos_emergency', pending: ['0006_sos_emergency'] });
+    expect(await schemaStatus(db)).toEqual({ upToDate: false, expected: '0007_sos_public', pending: ['0006_sos_emergency', '0007_sos_public'] });
 
     await migrateFrom(MIGRATIONS_DIR);
     expect((await schemaStatus(db)).upToDate).toBe(true);
     expect((await query<{ n: number }>(db, sql`select count(*)::int as n from disaster_type`))[0]?.n).toBe(1);
     expect((await query<{ n: number }>(db, sql`select count(*)::int as n from app_user`))[0]?.n).toBe(1);
 
-    const settings = await query(db, sql`select sos_enabled, escalate_after_minutes, share_reporter_phone, max_open_per_reporter from emergency_setting`);
-    expect(settings).toEqual([{ sos_enabled: true, escalate_after_minutes: 10, share_reporter_phone: true, max_open_per_reporter: 3 }]);
+    const settings = await query(db, sql`select sos_enabled, public_sos_enabled, escalate_after_minutes, share_reporter_phone, max_open_per_reporter from emergency_setting`);
+    expect(settings).toEqual([{ sos_enabled: true, public_sos_enabled: true, escalate_after_minutes: 10, share_reporter_phone: true, max_open_per_reporter: 3 }]);
     // Only one settings row can ever exist.
     await expect(db.execute(sql`insert into emergency_setting (id) values (2)`)).rejects.toThrow();
     for (const table of ['emergency', 'emergency_media', 'emergency_assignment', 'emergency_status_event', 'volunteer_availability']) {

@@ -30,18 +30,25 @@ import { audit, notify, SYSTEM_ACTOR } from '../lib/audit.js';
 import { forbidden, notFound } from '../lib/errors.js';
 import { enqueue } from './jobs.js';
 
-export const DEFAULT_SETTINGS: EmergencySettings = { sosEnabled: true, escalateAfterMinutes: 10, shareReporterPhone: true, maxOpenPerReporter: 3 };
+export const DEFAULT_SETTINGS: EmergencySettings = { sosEnabled: true, publicSosEnabled: true, escalateAfterMinutes: 10, shareReporterPhone: true, maxOpenPerReporter: 3 };
 /** After this many automatic escalations, nothing more is sent automatically (System Administrators are told at level 2). */
 export const MAX_AUTO_ESCALATION_LEVEL = 2;
 
 export async function loadSettings(db: DbOrTx): Promise<EmergencySettings> {
-  const row = await queryOne<{ sos_enabled: boolean; escalate_after_minutes: number; share_reporter_phone: boolean; max_open_per_reporter: number }>(
+  const row = await queryOne<{
+    sos_enabled: boolean;
+    public_sos_enabled: boolean;
+    escalate_after_minutes: number;
+    share_reporter_phone: boolean;
+    max_open_per_reporter: number;
+  }>(
     db,
-    sql`select sos_enabled, escalate_after_minutes, share_reporter_phone, max_open_per_reporter from emergency_setting where id = 1`,
+    sql`select sos_enabled, public_sos_enabled, escalate_after_minutes, share_reporter_phone, max_open_per_reporter from emergency_setting where id = 1`,
   );
   if (!row) return DEFAULT_SETTINGS;
   return {
     sosEnabled: row.sos_enabled,
+    publicSosEnabled: row.public_sos_enabled,
     escalateAfterMinutes: row.escalate_after_minutes,
     shareReporterPhone: row.share_reporter_phone,
     maxOpenPerReporter: row.max_open_per_reporter,
@@ -95,7 +102,7 @@ export async function visibilityFilter(ctx: AppContext, auth: AuthInfo): Promise
 export const EMERGENCY_SELECT = sql`
   select e.emergency_id as id, e.reference, e.operation_id, o.name as operation_name, o.status as operation_status,
          e.area_id, a.upazila, a.union_name, a.ward, a.upazila_bn, a.union_bn,
-         e.reporter_id, r.full_name as reporter_name, r.mobile_number as reporter_mobile,
+         e.reporter_id, coalesce(r.full_name, e.guest_name, '') as reporter_name, coalesce(r.mobile_number, e.guest_mobile, '') as reporter_mobile,
          e.category, e.priority, e.status, e.version, e.description, e.assistance_needed, e.people_affected, e.additional_info,
          e.location_source, e.latitude::float8 as lat, e.longitude::float8 as lng, e.accuracy_m, e.location_captured_at,
          e.device_lat::float8 as device_lat, e.device_lng::float8 as device_lng, e.device_accuracy_m, e.address_text,
@@ -106,7 +113,7 @@ export const EMERGENCY_SELECT = sql`
          (select count(*)::int from emergency_media m where m.emergency_id = e.emergency_id and m.status = 'ready') as media_count
     from emergency e
     join operation o on o.operation_id = e.operation_id
-    join app_user r on r.user_id = e.reporter_id
+    left join app_user r on r.user_id = e.reporter_id
     left join area a on a.area_id = e.area_id
     left join app_user v on v.user_id = e.assigned_volunteer_id
     left join organisation ao on ao.organisation_id = e.assigned_organisation_id`;
@@ -123,7 +130,8 @@ export interface EmergencyRow {
   ward: string | null;
   upazila_bn: string | null;
   union_bn: string | null;
-  reporter_id: string;
+  /** Null for a report sent from the public page by someone without an account. */
+  reporter_id: string | null;
   reporter_name: string;
   reporter_mobile: string;
   category: string;
@@ -396,10 +404,12 @@ export async function recordStatusEvent(
   actor: AuthInfo | null,
   note: string | null | undefined,
   at: Date,
+  /** Role recorded when there is no signed-in actor (default SYSTEM; PUBLIC for a report from the public page). */
+  fallbackRole = 'SYSTEM',
 ): Promise<void> {
   await db.execute(
     sql`insert into emergency_status_event (emergency_id, from_status, to_status, action, actor_user_id, actor_role, note, created_at)
-        values (${e.id}, ${from}, ${to}, ${action}, ${actor?.userId ?? null}, ${actor?.role ?? 'SYSTEM'}, ${note ?? null}, ${at})`,
+        values (${e.id}, ${from}, ${to}, ${action}, ${actor?.userId ?? null}, ${actor?.role ?? fallbackRole}, ${note ?? null}, ${at})`,
   );
 }
 

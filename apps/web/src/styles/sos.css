@@ -745,3 +745,16 @@
     opacity: 0;
   }
 }
+
+/* Public page (no account): the phone-number section, and a honeypot only bots ever fill. */
+.sos-contact {
+  display: grid;
+  gap: var(--space-3, 0.75rem);
+}
+.sos-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

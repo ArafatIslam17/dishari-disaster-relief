@@ -48,7 +48,7 @@ export async function redactEmergencies(ctx: AppContext, cutoff: Date): Promise<
       await tx.execute(
         sql`update emergency set latitude = null, longitude = null, accuracy_m = null, location_captured_at = null,
                    device_lat = null, device_lng = null, device_accuracy_m = null, address_text = null,
-                   description = null, assistance_needed = null, additional_info = null, close_reason = null,
+                   description = null, guest_name = null, guest_mobile = null, assistance_needed = null, additional_info = null, close_reason = null,
                    redacted_at = ${now}, escalate_due_at = null
              where emergency_id = ${e.id} and redacted_at is null`,
       );
@@ -57,7 +57,7 @@ export async function redactEmergencies(ctx: AppContext, cutoff: Date): Promise<
         entityType: 'emergency',
         entityId: e.id,
         operationId: e.operation_id,
-        details: { reference: e.reference, fields: ['location', 'address', 'description', 'assistanceNeeded', 'additionalInfo', 'closeReason'] },
+        details: { reference: e.reference, fields: ['location', 'address', 'contact', 'description', 'assistanceNeeded', 'additionalInfo', 'closeReason'] },
       });
     });
   }
