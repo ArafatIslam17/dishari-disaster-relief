@@ -10,3 +10,4 @@ minimumReleaseAgeExclude:
   - lucide-react@1.77.0
 overrides:
   tinypool: ^2.2.0
+  cross-spawn: "^7.1.0"
