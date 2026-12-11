@@ -25,6 +25,7 @@ const fieldPages = () => import('./pages/field');
 const reviewPages = () => import('./pages/dash-review');
 const adminPages = () => import('./pages/dash-admin');
 const donatePages = () => import('./pages/donate');
+const sosPages = () => import('./pages/sos');
 function pick<M, K extends keyof M>(load: () => Promise<M>, name: K) {
   return lazy(async () => ({ default: (await load())[name] as unknown as ComponentType<Record<string, unknown>> }));
 }
@@ -67,6 +68,11 @@ const DisasterTypesPage = pick(adminPages, 'DisasterTypesPage');
 const SystemPage = pick(adminPages, 'SystemPage');
 const AccountPage = pick(adminPages, 'AccountPage');
 const FinancePage = pick(() => import('./pages/finance'), 'FinancePage');
+
+const ObserverSosPage = pick(sosPages, 'ObserverSosPage');
+const SosDetailPage = pick(sosPages, 'SosDetailPage');
+const FieldSosPage = pick(sosPages, 'FieldSosPage');
+const EmergencyBoardPage = pick(sosPages, 'EmergencyBoardPage');
 
 /** Wraps a lazily loaded page in a skeleton while its chunk arrives. */
 const l = (node: ReactNode) => <Suspense fallback={<Loading rows={5} />}>{node}</Suspense>;
@@ -199,6 +205,8 @@ export const router = createBrowserRouter([
       { path: 'unserved', element: l(<FieldUnservedPage />) },
       { path: 'notifications', element: l(<FieldNotificationsPage />) },
       { path: 'settings', element: l(<FieldSettingsPage />) },
+      { path: 'sos', element: l(<FieldSosPage />) },
+      { path: 'sos/:id', element: l(<SosDetailPage />) },
     ],
   },
   {
@@ -230,6 +238,10 @@ export const router = createBrowserRouter([
       { path: 'finance', element: l(<FinancePage />) },
       { path: 'reports', element: l(<ReportsPage />) },
       { path: 'notifications', element: l(<NotificationsPage />) },
+      { path: 'sos', element: l(<ObserverSosPage />) },
+      { path: 'sos/:id', element: l(<SosDetailPage />) },
+      { path: 'emergencies', element: l(<EmergencyBoardPage />) },
+      { path: 'emergencies/:id', element: l(<SosDetailPage />) },
       { path: 'account', element: l(<AccountPage />) },
       { path: 'admin/organisations', element: l(<AdminOrganisationsPage />) },
       { path: 'admin/users', element: l(<MembersPage admin />) },

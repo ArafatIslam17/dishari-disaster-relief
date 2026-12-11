@@ -3,13 +3,16 @@ import type { AppContext } from '../context.js';
 import { query, type DbOrTx } from '../db/client.js';
 import { job } from '../db/schema.js';
 
-export type JobType = 'duplicates.score' | 'flags.check' | 'retention.run';
+export type JobType = 'duplicates.score' | 'flags.check' | 'retention.run' | 'sos.escalate';
 export type JobHandler = (ctx: AppContext, payload: Record<string, unknown>) => Promise<void>;
 
-/** Queue work inside the caller's transaction, so it exists exactly when the data does. */
-export async function enqueue(db: DbOrTx, type: JobType, payload: Record<string, unknown>): Promise<void> {
-  // Due immediately: run_after is compared with the injectable clock, not the database clock.
-  await db.insert(job).values({ type, payload, runAfter: new Date(0) });
+/**
+ * Queue work inside the caller's transaction, so it exists exactly when the data does.
+ * `runAfter` delays it (SOS escalation checks); by default it is due immediately.
+ */
+export async function enqueue(db: DbOrTx, type: JobType, payload: Record<string, unknown>, runAfter?: Date): Promise<void> {
+  // run_after is compared with the injectable clock, not the database clock.
+  await db.insert(job).values({ type, payload, runAfter: runAfter ?? new Date(0) });
 }
 
 /**

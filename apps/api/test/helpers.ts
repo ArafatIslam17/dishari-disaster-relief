@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import pg from 'pg';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
@@ -6,7 +8,7 @@ import { toE164Phone, uuidv7, type Role } from '@relief/shared';
 import { createFirebasePhoneVerifier } from '../src/services/firebase-phone.js';
 import { buildApp } from '../src/app.js';
 import { createRuntime, type Runtime } from '../src/bootstrap.js';
-import { loadEnvFile, readConfig } from '../src/config.js';
+import { REPO_ROOT, loadEnvFile, readConfig } from '../src/config.js';
 import { hashPassword } from '../src/auth/tokens.js';
 import { appUser, disasterType } from '../src/db/schema.js';
 import { dropDatabase, ensureDatabase, runMigrations } from '../src/db/migrate.js';
@@ -81,6 +83,8 @@ async function createPhoneTokenSigner(now: () => Date) {
 export async function createTestEnv(): Promise<TestEnv> {
   const db = await pickDatabase();
   const key = () => randomBytes(32).toString('base64');
+  // SOS photos and videos of this run (local storage driver); removed again in close().
+  const mediaDir = `./tmp/test-media-${randomBytes(4).toString('hex')}`;
   const config = readConfig({
     NODE_ENV: 'test',
     DATABASE_URL: db.url,
@@ -90,6 +94,8 @@ export async function createTestEnv(): Promise<TestEnv> {
     CORS_ORIGINS: 'http://localhost:5173',
     BACKUP_DIR: './tmp/test-backups',
     BACKUP_DAILY: 'false',
+    MEDIA_STORAGE: 'local',
+    MEDIA_DIR: mediaDir,
   });
   const clock = { t: Date.parse('2026-08-24T06:00:00Z') };
   const now = () => new Date(clock.t);
@@ -112,6 +118,7 @@ export async function createTestEnv(): Promise<TestEnv> {
       await app.close();
       await runtime.close();
       await db.cleanup();
+      await rm(resolve(REPO_ROOT, mediaDir), { recursive: true, force: true });
     },
   };
 }

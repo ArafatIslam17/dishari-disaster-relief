@@ -2,6 +2,7 @@ import type { AppConfig } from './config.js';
 import type { Db, DbHandle } from './db/client.js';
 import type { ServerCrypto } from './lib/crypto.js';
 import type { PhoneVerifier } from './services/firebase-phone.js';
+import type { MediaStorage } from './services/media-storage.js';
 import type { PayoutRegistry } from './services/payouts.js';
 import type { PaymentGateway } from './services/sslcommerz.js';
 
@@ -22,6 +23,8 @@ export interface AppContext {
   payouts: PayoutRegistry;
   /** Checks Firebase Phone Auth ID tokens at sign-up. Tests swap in one keyed to a local signing key. */
   phoneVerifier: PhoneVerifier;
+  /** Object storage for SOS photos and videos; null when MEDIA_STORAGE=none (uploads off, SOS still works). */
+  media: MediaStorage | null;
 }
 
 export interface AuthInfo {

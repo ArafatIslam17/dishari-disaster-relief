@@ -101,5 +101,11 @@ export const NOTIFICATION_TYPES = [
   'shortcode.reissued',
   'event.rejected',
   'unserved.released',
+  'sos.new',
+  'sos.assigned',
+  'sos.status',
+  'sos.escalated',
+  'sos.cancelled',
+  'sos.released',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

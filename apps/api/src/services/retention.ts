@@ -3,6 +3,7 @@ import type { AppContext } from '../context.js';
 import { lockOperationFeed, query } from '../db/client.js';
 import { audit, SYSTEM_ACTOR } from '../lib/audit.js';
 import { forgetOperationKey } from './sync.js';
+import { redactEmergencies } from './emergency-retention.js';
 
 /**
  * NFR07 / C8: 90 days after an operation closes, names, phone numbers and GPS points are removed.
@@ -57,5 +58,7 @@ export async function runRetention(ctx: AppContext): Promise<{ operationId: stri
     forgetOperationKey(id);
     done.push({ operationId: id, households });
   }
+  // SOS reports: precise locations, free text and photos/videos go after the same retention period.
+  await redactEmergencies(ctx, cutoff);
   return done;
 }

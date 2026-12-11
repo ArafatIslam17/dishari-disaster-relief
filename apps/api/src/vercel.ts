@@ -35,6 +35,8 @@ export function vercelEnv(input: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     COOKIE_SECURE: 'true',
     TRUST_PROXY: 'true',
     BACKUP_DAILY: 'false',
+    // A function's disk is temporary, so SOS media needs a bucket on Vercel; without one, uploads are off.
+    MEDIA_STORAGE: env.S3_BUCKET ? 's3' : 'none',
     ...env,
     JWT_SECRET: env.JWT_SECRET ?? env.AUTH_JWT_SECRET,
     CORS_ORIGINS: origins || undefined,

@@ -1,0 +1,747 @@
+/* Emergency SOS: the Observer's button and form, SOS cards, detail and board. Tokens only. */
+
+/* ---------- the SOS button: fixed, red, impossible to miss ---------- */
+.sos-fab {
+  position: fixed;
+  right: max(var(--s5), env(safe-area-inset-right));
+  bottom: max(var(--s5), env(safe-area-inset-bottom));
+  z-index: var(--z-sticky);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 4rem;
+  padding: 0 var(--s5) 0 var(--s4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--unserved);
+  color: var(--surface);
+  font: inherit;
+  font-size: var(--t-lg);
+  font-weight: var(--w-strong);
+  letter-spacing: 0.04em;
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  isolation: isolate;
+}
+.sos-fab:hover {
+  background: color-mix(in oklch, var(--unserved) 88%, var(--ink));
+}
+.sos-fab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.sos-fab-ring {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--unserved);
+  animation: sos-pulse 1.8s var(--ease) infinite;
+}
+.sos-fab-badge {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+}
+@keyframes sos-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+@media (max-width: 40rem) {
+  .sos-fab {
+    min-height: 3.5rem;
+    padding: 0 var(--s4);
+  }
+}
+
+/* ---------- the SOS form ---------- */
+.sos-dialog {
+  width: min(calc(100vw - 2 * var(--s3)), 42rem);
+  max-height: calc(100dvh - 2 * var(--s3));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sos-dialog:not([open]) {
+  display: none;
+}
+.sos-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5);
+  border-bottom: 1px solid var(--line);
+  background: var(--unserved-bg);
+}
+.sos-dialog-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--unserved);
+  font-size: var(--t-xl);
+}
+.sos-dialog-body {
+  padding: var(--s4) var(--s5) var(--s5);
+  overflow-y: auto;
+}
+.sos-form {
+  display: grid;
+  gap: var(--s4);
+}
+.sos-form h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-md);
+}
+.sos-categories {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.sos-categories legend {
+  font-weight: var(--w-strong);
+  margin-bottom: var(--s2);
+}
+.sos-category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--s2);
+}
+.sos-category {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  min-height: var(--target-field, 3rem);
+  padding: var(--s3);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  cursor: pointer;
+  font-weight: 500;
+}
+.sos-category input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.sos-category:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.sos-category[data-checked] {
+  border-color: var(--unserved);
+  background: var(--unserved-bg);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--unserved);
+}
+.sos-category svg {
+  color: var(--unserved);
+}
+.sos-location,
+.sos-media {
+  display: grid;
+  gap: var(--s2);
+}
+.sos-location-actions,
+.sos-pickers,
+.sos-distance-tool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.sos-geo-status:empty {
+  display: none;
+}
+.sos-details {
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  padding: var(--s3) var(--s4);
+}
+.sos-details summary {
+  cursor: pointer;
+  font-weight: var(--w-strong);
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+}
+.sos-details[open] {
+  display: grid;
+  gap: var(--s3);
+}
+.sos-details textarea {
+  width: 100%;
+  font: inherit;
+}
+.sos-thumbs,
+.sos-uploads,
+.sos-problems,
+.sos-gallery,
+.sos-timeline,
+.sos-assignments,
+.sos-queue ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sos-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.sos-thumbs li {
+  position: relative;
+}
+.sos-thumb {
+  width: 5.5rem;
+  height: 5.5rem;
+  object-fit: cover;
+  border-radius: var(--r-1);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.sos-thumb-remove {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+.sos-submit-row {
+  position: sticky;
+  bottom: calc(-1 * var(--s5));
+  padding: var(--s3) 0 var(--s1);
+  background: linear-gradient(to bottom, transparent, var(--surface) 30%);
+}
+.btn.sos-submit {
+  width: 100%;
+  min-height: 3.5rem;
+  background: var(--unserved);
+  color: var(--surface);
+  font-size: var(--t-lg);
+  font-weight: var(--w-strong);
+  border: 0;
+}
+.btn.sos-submit.btn-sm {
+  width: auto;
+  min-height: 2.5rem;
+  font-size: var(--t-base);
+}
+.btn.sos-submit:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--unserved) 88%, var(--ink));
+}
+.btn.sos-submit:disabled {
+  opacity: 0.7;
+}
+.sos-result {
+  display: grid;
+  gap: var(--s4);
+}
+
+/* ---------- uploads ---------- */
+.sos-uploads {
+  display: grid;
+  gap: var(--s2);
+}
+.sos-upload {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+}
+.sos-upload .sos-thumb {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+.sos-upload-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--s1);
+}
+.sos-upload-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sos-upload progress {
+  width: 100%;
+  accent-color: var(--teal);
+}
+.sos-upload.is-failed {
+  border-color: var(--unserved);
+}
+.sos-upload.is-ready {
+  border-color: var(--served);
+}
+
+/* ---------- map ---------- */
+.sos-map {
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  overflow: hidden;
+}
+.sos-map-canvas {
+  height: 16rem;
+  width: 100%;
+}
+.sos-pin {
+  position: relative;
+}
+.sos-pin-dot {
+  position: absolute;
+  inset: 25%;
+  border-radius: 50%;
+  background: var(--unserved);
+  border: 3px solid var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.sos-pin-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--unserved);
+  opacity: 0.35;
+  animation: sos-pulse 1.8s var(--ease) infinite;
+}
+.sos-pin-device .sos-pin-dot {
+  inset: 0;
+  background: var(--navy-bright, var(--link));
+  border-width: 2px;
+}
+.sos-accuracy {
+  stroke: var(--unserved);
+  fill: var(--unserved);
+  fill-opacity: 0.12;
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
+}
+.sos-accuracy-device {
+  stroke: var(--link);
+  fill: var(--link);
+  stroke-dasharray: 4 4;
+}
+
+/* ---------- lists and cards ---------- */
+.sos-list {
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  margin-bottom: var(--s4);
+}
+.sos-card {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--card-line, var(--line));
+  border-left: 5px solid var(--line-strong);
+  border-radius: var(--r-card-sm, var(--r-1));
+  box-shadow: var(--shadow-card);
+}
+.sos-card-critical {
+  border-left-color: var(--unserved);
+}
+.sos-card-high {
+  border-left-color: var(--marigold-strong, var(--partly));
+}
+.sos-card-medium {
+  border-left-color: var(--pending);
+}
+.sos-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.sos-card-title {
+  flex: 1;
+  min-width: 0;
+}
+.sos-card-title h3 {
+  margin: 0;
+  font-size: var(--t-md);
+}
+.sos-card-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.sos-card-title a:hover {
+  text-decoration: underline;
+}
+.sos-card-ref {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+.sos-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s1);
+}
+.sos-card-desc {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sos-card-facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.sos-card-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.sos-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.sos-cat-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--r-1);
+  background: var(--unserved-bg);
+  color: var(--unserved);
+}
+
+/* status and priority chips: text always says the state; colour only supports it */
+.sos-status,
+.sos-priority,
+.sos-avail,
+.sos-queue-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.6rem;
+  padding: 0 var(--s2);
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: var(--w-strong);
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+.sos-status-pending,
+.sos-status-assigned {
+  color: var(--pending);
+  background: var(--pending-bg);
+}
+.sos-status-escalated {
+  color: var(--unserved);
+  background: var(--unserved-bg);
+}
+.sos-status-accepted,
+.sos-status-responding,
+.sos-status-arrived,
+.sos-status-in_progress {
+  color: var(--partly);
+  background: var(--partly-bg);
+}
+.sos-status-resolved {
+  color: var(--served);
+  background: var(--served-bg);
+}
+.sos-status-cancelled {
+  color: var(--norecords);
+  background: var(--norecords-bg);
+}
+.sos-priority-critical {
+  color: var(--surface);
+  background: var(--unserved);
+  border-color: var(--unserved);
+}
+.sos-priority-high {
+  color: var(--unserved);
+  background: var(--unserved-bg);
+}
+.sos-priority-medium {
+  color: var(--pending);
+  background: var(--pending-bg);
+}
+.sos-priority-low {
+  color: var(--norecords);
+  background: var(--norecords-bg);
+}
+.sos-avail-available {
+  color: var(--served);
+  background: var(--served-bg);
+}
+.sos-avail-busy {
+  color: var(--pending);
+  background: var(--pending-bg);
+}
+.sos-avail-off_duty {
+  color: var(--norecords);
+  background: var(--norecords-bg);
+}
+
+.sos-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin: var(--s4) 0;
+}
+.sos-availability {
+  margin-bottom: var(--s3);
+}
+
+/* ---------- unsent queue ---------- */
+.sos-queue {
+  margin: var(--s4) 0;
+  padding: var(--s4);
+  border: 1.5px dashed var(--pending);
+  border-radius: var(--r-1);
+  background: var(--pending-bg);
+}
+.sos-queue h2 {
+  margin: 0 0 var(--s3);
+  font-size: var(--t-md);
+}
+.sos-queue-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
+.sos-queue-item p {
+  margin: 0;
+}
+.sos-queue-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--s2);
+}
+.sos-queue-state.is-waiting,
+.sos-queue-state.is-sending {
+  color: var(--pending);
+}
+.sos-queue-state.is-failed {
+  color: var(--unserved);
+}
+
+/* ---------- detail ---------- */
+.sos-detail-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.sos-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.sos-actions {
+  position: sticky;
+  top: var(--s2);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s4) 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.sos-actions .btn {
+  min-height: var(--target-field, 3rem);
+}
+.sos-detail-grid {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  margin-bottom: var(--s4);
+}
+.sos-detail-grid .card,
+.sos-detail-grid + .card,
+.sos-detail-grid ~ .card {
+  margin-bottom: var(--s4);
+}
+.sos-facts {
+  display: grid;
+  gap: var(--s3);
+  margin: var(--s3) 0 0;
+}
+.sos-facts dt {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.sos-facts dd {
+  margin: 0;
+}
+.sos-block {
+  display: block;
+}
+.sos-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sos-call {
+  margin-left: var(--s2);
+}
+.sos-distance {
+  font-weight: var(--w-strong);
+}
+.sos-gallery {
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+.sos-gallery li {
+  display: grid;
+  gap: var(--s1);
+  align-content: start;
+}
+.sos-gallery img,
+.sos-gallery video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-1);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.sos-timeline li {
+  position: relative;
+  display: flex;
+  gap: var(--s3);
+  padding-bottom: var(--s3);
+}
+.sos-timeline li p {
+  margin: 0;
+}
+.sos-timeline-dot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  background: var(--teal);
+}
+.sos-timeline li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: calc(0.375rem - 1px);
+  top: 1.2rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.sos-assignments li {
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--line);
+}
+.sos-assign-form,
+.sos-settings {
+  display: grid;
+  gap: var(--s3);
+  max-width: 34rem;
+}
+
+/* ---------- board KPIs ---------- */
+.sos-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--s3);
+  margin: 0 0 var(--s4);
+}
+.sos-kpis > div {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--surface);
+}
+.sos-kpis dt {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.sos-kpis dd {
+  margin: var(--s1) 0 0;
+  font-size: var(--t-xl);
+  font-weight: var(--w-strong);
+}
+.sos-kpis .is-warn {
+  border-color: var(--pending);
+  background: var(--pending-bg);
+}
+.sos-kpis .is-danger {
+  border-color: var(--unserved);
+  background: var(--unserved-bg);
+}
+
+/* ---------- field home card ---------- */
+.sos-home-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin: var(--s3) 0;
+  padding: var(--s3) var(--s4);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.sos-home-card.has-waiting {
+  border-color: var(--unserved);
+  background: var(--unserved-bg);
+}
+.sos-home-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--unserved);
+  color: var(--surface);
+}
+.sos-home-text {
+  flex: 1;
+  display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sos-fab-ring,
+  .sos-pin-pulse {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  Siren,
   Tags,
   UserCheck,
   UserCog,
@@ -63,6 +64,8 @@ export const NAV_GROUPS: readonly (readonly [NavGroup, string | null])[] = [
 
 export const DASHBOARD_NAV: readonly NavEntry[] = [
   { to: '/app/coverage', label: 'nav.coverage', icon: MapIcon, roles: [GC, OA, OB, SA], group: 'main' },
+  { to: '/app/sos', label: 'nav.sos', icon: Siren, roles: [OB], group: 'main' },
+  { to: '/app/emergencies', label: 'nav.emergencies', icon: Siren, roles: [GC, OA, SA], group: 'main' },
   { to: '/app/households', label: 'nav.households', icon: Users, roles: [GC, OA, SA], group: 'main' },
   { to: '/app/reports', label: 'nav.reports', icon: FileText, roles: [GC, OA, OB], group: 'main' },
   { to: '/app/conflicts', label: 'nav.conflicts', icon: GitCompareArrows, roles: [GC], group: 'review', queue: 'conflicts' },

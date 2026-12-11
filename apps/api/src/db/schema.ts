@@ -888,3 +888,219 @@ export const payoutAttempt = pgTable(
   },
   (t) => [index('payout_attempt_idx').on(t.withdrawalId, t.createdAt), check('payout_attempt_mode_ck', sql`${t.mode} in ('sandbox','live')`)],
 );
+
+// ======================================================================================
+// EMERGENCY SOS & VOLUNTEER RESCUE COORDINATION. An Observer's SOS belongs to one operation;
+// the responders are the volunteers and coordinators of that operation's approved member
+// organisations, its administrator team, and System Administrators. Rows are never deleted:
+// cancellation is a status, and retention removes personal details and media in place.
+// ======================================================================================
+
+export const emergency = pgTable(
+  'emergency',
+  {
+    id: uuid('emergency_id').primaryKey(),
+    /** Short reference read over the phone, e.g. SOS-7K2M9Q. */
+    reference: varchar('reference', { length: 12 }).notNull(),
+    operationId: uuid('operation_id')
+      .notNull()
+      .references(() => operation.id),
+    areaId: uuid('area_id').references(() => area.id),
+    reporterId: uuid('reporter_id')
+      .notNull()
+      .references(() => appUser.id),
+    /** Client-generated id; a retried submit returns the first SOS (duplicate protection). */
+    clientRequestId: uuid('client_request_id').notNull(),
+    category: varchar('category', { length: 20 }).notNull(),
+    priority: varchar('priority', { length: 10 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('pending'),
+    description: varchar('description', { length: 1000 }),
+    assistanceNeeded: varchar('assistance_needed', { length: 500 }),
+    peopleAffected: integer('people_affected'),
+    additionalInfo: varchar('additional_info', { length: 500 }),
+    /** gps: the device fix unchanged; map: a pin the reporter placed or moved; address: no coordinates. */
+    locationSource: varchar('location_source', { length: 8 }).notNull(),
+    latitude: numeric('latitude', { precision: 9, scale: 6 }),
+    longitude: numeric('longitude', { precision: 9, scale: 6 }),
+    /** Accuracy the device reported, metres. Null unless the location is the device fix. */
+    accuracyM: integer('accuracy_m'),
+    locationCapturedAt: ts('location_captured_at'),
+    /** The device's own reading when the reporter moved the pin away from it. */
+    deviceLat: numeric('device_lat', { precision: 9, scale: 6 }),
+    deviceLng: numeric('device_lng', { precision: 9, scale: 6 }),
+    deviceAccuracyM: integer('device_accuracy_m'),
+    addressText: varchar('address_text', { length: 300 }),
+    assignedVolunteerId: uuid('assigned_volunteer_id').references(() => appUser.id),
+    assignedOrganisationId: uuid('assigned_organisation_id').references(() => organisation.id),
+    assignedAt: ts('assigned_at'),
+    escalationLevel: integer('escalation_level').notNull().default(0),
+    escalatedAt: ts('escalated_at'),
+    /** Next automatic escalation check while nobody holds the SOS; null once someone does. */
+    escalateDueAt: ts('escalate_due_at'),
+    resolvedAt: ts('resolved_at'),
+    cancelledAt: ts('cancelled_at'),
+    closedBy: uuid('closed_by').references(() => appUser.id),
+    closeReason: varchar('close_reason', { length: 300 }),
+    /** When the reporter pressed Send (a queued offline SOS reaches the server later). */
+    reportedAt: ts('reported_at').notNull(),
+    createdAt: created(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    /** Optimistic concurrency for status changes. */
+    version: integer('version').notNull().default(1),
+    redactedAt: ts('redacted_at'),
+  },
+  (t) => [
+    uniqueIndex('emergency_reference_uq').on(t.reference),
+    uniqueIndex('emergency_client_request_uq').on(t.reporterId, t.clientRequestId),
+    index('emergency_op_status_idx').on(t.operationId, t.status, t.createdAt),
+    index('emergency_reporter_idx').on(t.reporterId, t.createdAt),
+    index('emergency_assignee_idx').on(t.assignedVolunteerId, t.status),
+    index('emergency_escalate_due_idx')
+      .on(t.escalateDueAt)
+      .where(sql`${t.escalateDueAt} is not null`),
+    check(
+      'emergency_category_ck',
+      sql`${t.category} in ('trapped','flood','fire','medical','collapse','food_water','rescue','missing_person','other')`,
+    ),
+    check('emergency_priority_ck', sql`${t.priority} in ('critical','high','medium','low')`),
+    check(
+      'emergency_status_ck',
+      sql`${t.status} in ('pending','assigned','accepted','responding','arrived','in_progress','resolved','cancelled','escalated')`,
+    ),
+    check('emergency_location_source_ck', sql`${t.locationSource} in ('gps','map','address')`),
+    // Coordinates come as a pair; an address-only report has none.
+    check('emergency_coords_ck', sql`(${t.latitude} is null) = (${t.longitude} is null)`),
+    check(
+      'emergency_location_ck',
+      sql`${t.redactedAt} is not null or (${t.locationSource} = 'address') = (${t.latitude} is null)`,
+    ),
+    check('emergency_accuracy_ck', sql`${t.accuracyM} is null or (${t.accuracyM} >= 0 and ${t.locationSource} = 'gps')`),
+    check('emergency_people_ck', sql`${t.peopleAffected} is null or ${t.peopleAffected} between 1 and 100000`),
+    // Someone holds every assigned-or-later SOS; nobody holds a pending one.
+    check(
+      'emergency_assignee_ck',
+      sql`(${t.status} in ('assigned','accepted','responding','arrived','in_progress')) <= (${t.assignedVolunteerId} is not null)
+          and (${t.status} <> 'pending' or ${t.assignedVolunteerId} is null)`,
+    ),
+    check('emergency_version_ck', sql`${t.version} >= 1`),
+  ],
+);
+
+/** Photos and videos of the surroundings. The bytes live in object storage, never in PostgreSQL. */
+export const emergencyMedia = pgTable(
+  'emergency_media',
+  {
+    id: uuid('media_id').primaryKey(),
+    emergencyId: uuid('emergency_id')
+      .notNull()
+      .references(() => emergency.id),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => appUser.id),
+    kind: varchar('kind', { length: 5 }).notNull(),
+    mime: varchar('mime', { length: 40 }).notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    durationSec: integer('duration_sec'),
+    /** Which storage driver holds the object (local disk or an S3-compatible bucket). */
+    storage: varchar('storage', { length: 8 }).notNull(),
+    storageKey: varchar('storage_key', { length: 200 }).notNull(),
+    status: varchar('status', { length: 8 }).notNull().default('pending'),
+    failureReason: varchar('failure_reason', { length: 60 }),
+    createdAt: created(),
+    uploadedAt: ts('uploaded_at'),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [
+    uniqueIndex('emergency_media_key_uq').on(t.storageKey),
+    index('emergency_media_emergency_idx').on(t.emergencyId, t.createdAt),
+    check('emergency_media_kind_ck', sql`${t.kind} in ('image','video')`),
+    check('emergency_media_status_ck', sql`${t.status} in ('pending','ready','failed','deleted')`),
+    check('emergency_media_storage_ck', sql`${t.storage} in ('local','s3')`),
+    check('emergency_media_size_ck', sql`${t.sizeBytes} > 0 and ${t.sizeBytes} <= 20971520`),
+  ],
+);
+
+/** Who held the SOS and how they got it (claimed, assigned, reassigned), with how it ended. */
+export const emergencyAssignment = pgTable(
+  'emergency_assignment',
+  {
+    id: uuid('assignment_id').primaryKey(),
+    emergencyId: uuid('emergency_id')
+      .notNull()
+      .references(() => emergency.id),
+    volunteerId: uuid('volunteer_id')
+      .notNull()
+      .references(() => appUser.id),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisation.id),
+    assignedBy: uuid('assigned_by')
+      .notNull()
+      .references(() => appUser.id),
+    kind: varchar('kind', { length: 10 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('active'),
+    note: varchar('note', { length: 300 }),
+    createdAt: created(),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    // At most one volunteer holds an SOS at a time (backs up the atomic claim).
+    uniqueIndex('emergency_assignment_active_uq')
+      .on(t.emergencyId)
+      .where(sql`${t.status} = 'active'`),
+    index('emergency_assignment_volunteer_idx').on(t.volunteerId, t.status),
+    check('emergency_assignment_kind_ck', sql`${t.kind} in ('claimed','assigned','reassigned')`),
+    check('emergency_assignment_status_ck', sql`${t.status} in ('active','released','completed','replaced','cancelled')`),
+  ],
+);
+
+/** Every status change: who, when, from what, to what. Append-only (trigger in migration 0006). */
+export const emergencyStatusEvent = pgTable(
+  'emergency_status_event',
+  {
+    id: bigint('event_id', { mode: 'bigint' }).generatedAlwaysAsIdentity().primaryKey(),
+    emergencyId: uuid('emergency_id')
+      .notNull()
+      .references(() => emergency.id),
+    fromStatus: varchar('from_status', { length: 12 }),
+    toStatus: varchar('to_status', { length: 12 }).notNull(),
+    action: varchar('action', { length: 20 }).notNull(),
+    actorUserId: uuid('actor_user_id').references(() => appUser.id),
+    actorRole: varchar('actor_role', { length: 25 }),
+    note: varchar('note', { length: 300 }),
+    createdAt: created(),
+  },
+  (t) => [index('emergency_status_event_idx').on(t.emergencyId, t.createdAt)],
+);
+
+/** A volunteer's own availability for rescue requests. No row means available. */
+export const volunteerAvailability = pgTable(
+  'volunteer_availability',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => appUser.id),
+    status: varchar('status', { length: 10 }).notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('volunteer_availability_ck', sql`${t.status} in ('available','busy','off_duty')`)],
+);
+
+/** One row (id = 1) of SOS configuration, managed by System Administrators. */
+export const emergencySetting = pgTable(
+  'emergency_setting',
+  {
+    id: integer('id').primaryKey(),
+    sosEnabled: boolean('sos_enabled').notNull().default(true),
+    escalateAfterMinutes: integer('escalate_after_minutes').notNull().default(10),
+    shareReporterPhone: boolean('share_reporter_phone').notNull().default(true),
+    maxOpenPerReporter: integer('max_open_per_reporter').notNull().default(3),
+    updatedBy: uuid('updated_by').references(() => appUser.id),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('emergency_setting_singleton_ck', sql`${t.id} = 1`),
+    check('emergency_setting_escalate_ck', sql`${t.escalateAfterMinutes} between 2 and 1440`),
+    check('emergency_setting_open_ck', sql`${t.maxOpenPerReporter} between 1 and 20`),
+  ],
+);

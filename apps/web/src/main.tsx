@@ -9,6 +9,7 @@ import './styles/app.css';
 import './styles/dishari.css';
 import './styles/select.css';
 import './styles/motion.css';
+import './styles/sos.css';
 import { SessionProvider } from './auth/session';
 import { router } from './router';
 import { ToastProvider } from './ui/kit';

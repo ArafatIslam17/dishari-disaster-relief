@@ -8,3 +8,4 @@ export * from './coverage.js';
 export * from './merge.js';
 export * from './schemas.js';
 export * from './sync-engine.js';
+export * from './emergency.js';

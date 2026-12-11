@@ -22,6 +22,7 @@ import { Brand, LangSwitch, StatusMark, ThemeToggle, useApiData, type MarkKind }
 import { useActiveIndicator, usePresence, useScrollReveal } from './ui/motion';
 import { Select } from './ui/select';
 import { DASHBOARD_NAV, FIELD_NAV, NAV_GROUPS, PORTAL_NAV, navFor, type NavEntry, type QueueKey } from './nav';
+import { SosFab } from './sos/fab';
 
 // ---------- field app shell ----------
 export function useSyncStatus() {
@@ -590,6 +591,7 @@ export function DashboardLayout() {
           </div>
         </main>
       </div>
+      {role === 'OBSERVER' && <SosFab operation={current} />}
     </div>
   );
 }

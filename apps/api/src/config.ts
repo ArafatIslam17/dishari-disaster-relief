@@ -90,9 +90,30 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
+  /**
+   * Where SOS photos and videos are stored (never in PostgreSQL). `local`: files under MEDIA_DIR on
+   * this server (development and self-hosted servers). `s3`: an S3-compatible bucket (AWS S3,
+   * Cloudflare R2, Supabase Storage, MinIO). `none`: media uploads are off; SOS reports still work.
+   * Default: s3 when S3_BUCKET is set, otherwise local.
+   */
+  MEDIA_STORAGE: z.enum(['local', 's3', 'none']).optional(),
+  MEDIA_DIR: z.string().default('./media-store'),
+  S3_ENDPOINT: optionalText,
+  S3_REGION: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || 'us-east-1'),
+  S3_BUCKET: optionalText,
+  S3_ACCESS_KEY_ID: optionalText,
+  S3_SECRET_ACCESS_KEY: optionalText,
+  /** Path-style URLs (https://endpoint/bucket/key): needed by R2, MinIO and Supabase. */
+  S3_FORCE_PATH_STYLE: flag('true'),
 });
 
-export type AppConfig = Omit<z.infer<typeof envSchema>, 'CORS_ALLOW_TUNNELS'> & { CORS_ALLOW_TUNNELS: boolean };
+export type AppConfig = Omit<z.infer<typeof envSchema>, 'CORS_ALLOW_TUNNELS' | 'MEDIA_STORAGE'> & {
+  CORS_ALLOW_TUNNELS: boolean;
+  MEDIA_STORAGE: 'local' | 's3' | 'none';
+};
 
 /** An https origin on a Cloudflare quick tunnel, such as https://calm-river-1234.trycloudflare.com. */
 export function isTunnelOrigin(origin: string): boolean {
@@ -115,9 +136,22 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
     throw new Error(`Invalid environment configuration (.env):\n${lines.join('\n')}`);
   }
-  const cfg = { ...parsed.data, CORS_ALLOW_TUNNELS: parsed.data.CORS_ALLOW_TUNNELS ?? parsed.data.NODE_ENV !== 'production' };
+  const cfg: AppConfig = {
+    ...parsed.data,
+    CORS_ALLOW_TUNNELS: parsed.data.CORS_ALLOW_TUNNELS ?? parsed.data.NODE_ENV !== 'production',
+    MEDIA_STORAGE: parsed.data.MEDIA_STORAGE ?? (parsed.data.S3_BUCKET ? 's3' : 'local'),
+  };
   if (cfg.NODE_ENV === 'production' && !cfg.COOKIE_SECURE) {
     throw new Error('COOKIE_SECURE must be true in production (the API must be served over HTTPS).');
+  }
+  if (cfg.MEDIA_STORAGE === 's3') {
+    const missing = (['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const).filter((k) => !cfg[k]);
+    if (missing.length > 0) throw new Error(`Invalid environment configuration (.env):\n  MEDIA_STORAGE=s3 needs ${missing.join(', ')}`);
+    try {
+      if (new URL(cfg.S3_ENDPOINT as string).protocol !== 'https:' && cfg.NODE_ENV === 'production') throw new Error('https');
+    } catch {
+      throw new Error('Invalid environment configuration (.env):\n  S3_ENDPOINT: must be an https:// URL such as https://<account>.r2.cloudflarestorage.com');
+    }
   }
   return cfg;
 }

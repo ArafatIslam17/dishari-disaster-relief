@@ -6,6 +6,7 @@ coverage/
 .env.*
 !.env.example
 backups/
+media-store/
 docs/_pdf-pages/
 test-results/
 playwright-report/

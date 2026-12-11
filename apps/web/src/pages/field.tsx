@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -34,6 +34,8 @@ import { syncManager } from '../local/sync';
 import { SetPinPage } from './public';
 import { useNotificationText } from '../ui/notifications';
 import { Empty, Notice, PageHead, SelectField, ShortCode, StatusTag, Stepper, TextField, useConfirm, useErrorText, useToast } from '../ui/kit';
+
+const FieldSosHomeCard = lazy(() => import('./sos').then((m) => ({ default: m.FieldSosHomeCard })));
 
 /** Re-runs `load` whenever the local store changes. */
 function useLocalData<T>(load: () => Promise<T>, deps: unknown[]): T | undefined {
@@ -221,6 +223,11 @@ export function FieldHome() {
             {t('field.getAreas')}
           </Link>
         </Notice>
+      )}
+      {serverSession && (
+        <Suspense fallback={null}>
+          <FieldSosHomeCard />
+        </Suspense>
       )}
       <Link to="/field/households/new" className="hoist">
         <span className="hoist-icon">

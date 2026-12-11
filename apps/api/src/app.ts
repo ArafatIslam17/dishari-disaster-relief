@@ -17,6 +17,7 @@ import { auditRoutes } from './routes/audit.js';
 import { authRoutes } from './routes/auth.js';
 import { coverageRoutes } from './routes/coverage.js';
 import { donationRoutes } from './routes/donations.js';
+import { emergencyRoutes } from './routes/emergencies.js';
 import { financeRoutes } from './routes/finance.js';
 import { publicRoutes } from './routes/public.js';
 import { householdRoutes } from './routes/households.js';
@@ -29,6 +30,8 @@ import { reviewRoutes } from './routes/reviews.js';
 import { syncRoutes } from './routes/sync.js';
 
 export async function buildApp(ctx: AppContext, options: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  // SOS photos and videos: an S3-compatible bucket's origin (presigned URLs), or none for local storage.
+  const mediaOrigins = ctx.media?.origins ?? [];
   const app = Fastify({
     trustProxy: ctx.config.TRUST_PROXY,
     bodyLimit: 1024 * 1024,
@@ -58,9 +61,10 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
         frameSrc: ['https://www.google.com/recaptcha/', 'https://recaptcha.google.com', `https://${ctx.config.FIREBASE_PROJECT_ID}.firebaseapp.com`],
         styleSrc: ["'self'"],
         // Map tiles for the live operation map (OpenStreetMap, no API key).
-        imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', ...mediaOrigins],
+        mediaSrc: ["'self'", 'blob:', ...mediaOrigins],
         fontSrc: ["'self'"],
-        connectSrc: ["'self'", 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com', 'https://www.google.com/recaptcha/'],
+        connectSrc: ["'self'", 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com', 'https://www.google.com/recaptcha/', ...mediaOrigins],
         workerSrc: ["'self'"],
         manifestSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -81,7 +85,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
       else cb(new AppError(403, 'cors_origin_denied'), false);
     },
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Relief-Client'],
     maxAge: 600,
   });
@@ -146,6 +150,8 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
       time: ctx.now().toISOString(),
       schema: await schemaStatus(ctx.db),
       payments: { configured: !!ctx.payments, live: ctx.payments?.live ?? null },
+      // media.driver null: MEDIA_STORAGE=none, so SOS photos and videos cannot be uploaded (SOS reports still work).
+      media: { driver: ctx.media?.driver ?? null },
     };
   });
 
@@ -164,6 +170,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   await app.register(paymentRoutes);
   await app.register(financeRoutes);
   await app.register(publicRoutes);
+  await app.register(emergencyRoutes);
 
   // Production: serve the built PWA from the same origin (strict CORS, one HTTPS endpoint).
   const webDist = ctx.config.WEB_DIST ? resolve(ctx.config.WEB_DIST) : null;

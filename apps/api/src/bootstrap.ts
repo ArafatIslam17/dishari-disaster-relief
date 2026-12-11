@@ -3,6 +3,8 @@ import type { AppContext } from './context.js';
 import { openDatabase } from './db/client.js';
 import { ServerCrypto } from './lib/crypto.js';
 import { checkDistributionFlags, scoreDuplicates } from './services/analysis.js';
+import { escalateOverdue } from './services/emergency.js';
+import { createMediaStorage } from './services/media-storage.js';
 import { JobWorker } from './services/jobs.js';
 import { runRetention } from './services/retention.js';
 import { createFirebasePhoneVerifier } from './services/firebase-phone.js';
@@ -32,6 +34,7 @@ export async function createRuntime(config: AppConfig, options: { now?: () => Da
         : null,
     payouts: createPayoutRegistry({ nodeEnv: config.NODE_ENV, sandbox: config.PAYOUT_SANDBOX }),
     phoneVerifier: createFirebasePhoneVerifier(config.FIREBASE_PROJECT_ID, { now }),
+    media: createMediaStorage(config),
   };
   worker = new JobWorker(
     ctx,
@@ -40,6 +43,10 @@ export async function createRuntime(config: AppConfig, options: { now?: () => Da
       'flags.check': checkDistributionFlags,
       'retention.run': async (c) => {
         await runRetention(c);
+      },
+      // SOS requests nobody has taken within the configured minutes are escalated (one sweep covers all due).
+      'sos.escalate': async (c) => {
+        await escalateOverdue(c);
       },
     },
     options.pollMs,
