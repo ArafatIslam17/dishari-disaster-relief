@@ -26,7 +26,6 @@ import {
   Trash2,
   UserSearch,
   Users,
-  Video,
   Waves,
   X,
   type LucideIcon,
@@ -50,10 +49,10 @@ import { ApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { formatDateTime, formatNumber, formatShortTime } from '../i18n';
 import { useOperation } from '../layouts';
-import { Empty, ErrorState, Loading, Notice, PageHead, Segmented, SelectField, TextField, issuesOf, useApiData, useConfirm, useErrorText, useToast } from '../ui/kit';
-import { mapsUrl, sosApi, type SosDetail, type SosListView, type SosMedia, type SosView, type VolunteerRow } from '../sos/api';
+import { Empty, ErrorState, LangSwitch, Loading, Notice, PageHead, Segmented, SelectField, TextField, issuesOf, useApiData, useConfirm, useErrorText, useToast } from '../ui/kit';
+import { mapsUrl, sosApi, type GuestUpload, type SosDetail, type SosListView, type SosMedia, type SosView, type VolunteerRow } from '../sos/api';
 import { OPEN_SOS_EVENT } from '../sos/fab';
-import { ACCEPT, isProblem, prepareMedia, uploadMedia, type MediaProblem, type PickedMedia, type UploadState } from '../sos/media';
+import { isProblem, prepareMedia, uploadMedia, type MediaProblem, type PickedMedia, type UploadState } from '../sos/media';
 import { discard, pendingFiles, sendSos, useSosQueue, type QueuedSos } from '../sos/queue';
 
 const LocationMap = lazy(() => import('../sos/location-map'));
@@ -198,7 +197,7 @@ function useSosBase(): string {
 }
 
 // ---------------------------------------------------------------- SOS card (lists)
-function SosCard({ e, now, actions }: { e: SosView; now: number; actions?: ReactNode }) {
+function SosCard({ e, now, actions, onChanged }: { e: SosView; now: number; actions?: ReactNode; onChanged?: () => void }) {
   const { t } = useTranslation();
   const base = useSosBase();
   const elapsed = useElapsedText();
@@ -268,13 +267,93 @@ function SosCard({ e, now, actions }: { e: SosView; now: number; actions?: React
           </li>
         )}
       </ul>
+      {e.mediaCount > 0 && e.viewer !== 'reporter' && <CardMedia e={e} />}
       <div className="sos-card-actions">
         <Link className="btn btn-secondary btn-sm" to={`${base}/${e.id}`}>
           {t('sos.actions.view')}
         </Link>
         {actions}
+        {onChanged && <QuickStatus e={e} onChanged={onChanged} />}
       </div>
     </article>
+  );
+}
+
+/** Photos and playable videos from the reporter, opened in place so a responder can recognise the surroundings. */
+function CardMedia({ e }: { e: SosView }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="sos-card-media">
+      <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Camera size={16} aria-hidden />
+        {open ? t('sos.media.hideCard') : t('sos.media.showCard', { n: formatNumber(e.mediaCount) })}
+      </button>
+      {open && <CardMediaBody id={e.id} />}
+    </div>
+  );
+}
+
+function CardMediaBody({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const detail = useApiData((signal) => sosApi.detail(id, signal), [id]);
+  if (detail.error) return <ErrorState error={detail.error} onRetry={detail.reload} />;
+  if (!detail.data) return <Loading rows={1} />;
+  const ready = detail.data.media.filter((m) => m.status === 'ready' && m.url);
+  if (ready.length === 0) return <p className="muted small">{t('sos.media.none')}</p>;
+  return (
+    <ul className="sos-gallery sos-gallery-card">
+      {ready.map((m) => (
+        <li key={m.id}>
+          {m.kind === 'image' ? (
+            <a href={m.url ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={t('sos.media.openFull')}>
+              <img src={m.url ?? undefined} alt={t('sos.media.gallery')} loading="lazy" />
+            </a>
+          ) : (
+            <video src={m.url ?? undefined} controls playsInline preload="metadata" />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "On my way", "Arrived", "Mark resolved": the volunteer's next step, straight from the list. */
+function QuickStatus({ e, onChanged }: { e: SosView; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const errorText = useErrorText();
+  const { ask, dialog } = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const steps = e.can.statuses.filter((s) => s !== 'accepted');
+  if (steps.length === 0) return null;
+  return (
+    <>
+      {steps.map((s) => (
+        <button
+          key={s}
+          type="button"
+          className={`btn btn-sm ${s === 'resolved' ? 'btn-secondary' : 'btn-primary'}`}
+          disabled={busy}
+          onClick={async () => {
+            if (s === 'resolved' && (await ask(t('sos.actions.resolveConfirm'), false, { danger: false, confirmLabel: t('sos.actions.resolve') })) === false) return;
+            setBusy(true);
+            try {
+              await sosApi.status(e.id, s, e.version);
+              toast(t('sos.actions.updated', { status: t(`sos.statuses.${s}`) }));
+            } catch (err) {
+              toast(err instanceof ApiError && err.code === 'sos_changed' ? t('sos.detail.changed') : errorText(err), 'error');
+            } finally {
+              setBusy(false);
+              onChanged();
+            }
+          }}
+        >
+          {t(NEXT_LABEL[s])}
+        </button>
+      ))}
+      {dialog}
+    </>
   );
 }
 
@@ -305,10 +384,15 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
   const { current, publicView: guest } = useOperation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  // On the public page there is no session: a visitor's report needs a phone number, takes no photos
-  // or videos (those need an account), and is answered with a reference instead of a tracking page.
+  const { user } = useSession();
+  // On the public page there is no session: a visitor's report needs a phone number, may carry photos
+  // or a short video (sent with a one-time upload token), and is answered with a reference instead of
+  // a tracking page.
   const config = useApiData(async (signal) => {
-    if (guest) return { sosEnabled: (await sosApi.publicConfig(signal)).enabled, mediaEnabled: false };
+    if (guest) {
+      const c = await sosApi.publicConfig(signal);
+      return { sosEnabled: c.enabled, mediaEnabled: c.mediaEnabled };
+    }
     const c = await sosApi.config(signal);
     return { sosEnabled: c.sosEnabled, mediaEnabled: c.media.enabled };
   }, [guest]);
@@ -328,7 +412,8 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
   const [additional, setAdditional] = useState('');
   const [areaId, setAreaId] = useState('');
   const [address, setAddress] = useState('');
-  const [contactMobile, setContactMobile] = useState('');
+  // A signed-in reporter's own number is filled in; they may change it to one that reaches them now.
+  const [contactMobile, setContactMobile] = useState(() => (guest ? '' : (user?.mobile ?? '')));
   const [contactName, setContactName] = useState('');
   const [website, setWebsite] = useState(''); // honeypot: hidden from people
   const [geo, setGeo] = useState<GeoState>('idle');
@@ -340,7 +425,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<
-    { kind: 'sent'; emergency: SosView; created: boolean } | { kind: 'receipt'; reference: string; created: boolean } | { kind: 'queued' } | null
+    { kind: 'sent'; emergency: SosView; created: boolean } | { kind: 'receipt'; reference: string; created: boolean; upload: GuestUpload | null } | { kind: 'queued' } | null
   >(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
@@ -407,7 +492,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
     if (!category) found.category = t('sos.form.required');
     if (!location && address.trim().length < 3) found.location = t('sos.form.locationRequired');
     const phone = normalisePhone(contactMobile);
-    if (guest && !phone) found.contact = t('sos.guest.phoneInvalid');
+    if ((guest || contactMobile.trim()) && !phone) found.contact = t('sos.guest.phoneInvalid');
     setErrors(found);
     if (Object.keys(found).length > 0 || !category) return;
     reportedAt.current ??= new Date().toISOString();
@@ -429,7 +514,9 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
     const input: CreateEmergencyInput | CreatePublicEmergencyInput =
       guest && phone
         ? { ...base, contactMobile: phone, ...(contactName.trim() ? { contactName: contactName.trim() } : {}), ...(website ? { website } : {}) }
-        : base;
+        : phone
+          ? { ...base, contactMobile: phone }
+          : base;
     setBusy(true);
     setSubmitError(null);
     try {
@@ -459,15 +546,18 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
           <Siren size={22} aria-hidden />
           {t('sos.title')}
         </h2>
-        <button type="button" className="icon-btn" onClick={close} aria-label={t('sos.form.close')} disabled={busy}>
-          <X size={20} aria-hidden />
-        </button>
+        <div className="sos-dialog-tools">
+          <LangSwitch />
+          <button type="button" className="icon-btn" onClick={close} aria-label={t('sos.form.close')} disabled={busy}>
+            <X size={20} aria-hidden />
+          </button>
+        </div>
       </div>
       <div className="sos-dialog-body">
         {outcome?.kind === 'sent' ? (
           <SentPanel emergency={outcome.emergency} created={outcome.created} files={files} onClose={close} />
         ) : outcome?.kind === 'receipt' ? (
-          <ReceiptPanel reference={outcome.reference} created={outcome.created} onClose={close} />
+          <ReceiptPanel reference={outcome.reference} created={outcome.created} upload={outcome.upload} files={files} onClose={close} />
         ) : outcome?.kind === 'queued' ? (
           <div className="sos-result">
             <Notice tone="offline">
@@ -493,6 +583,35 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
             <Notice tone="warn">{t('sos.disclaimer')}</Notice>
             {guest && <p className="muted small">{t('sos.guest.notice')}</p>}
             {typeof navigator !== 'undefined' && navigator.onLine === false && <Notice tone="offline">{t('sos.queue.offline')}</Notice>}
+
+            <section className="sos-contact" aria-labelledby={`${titleId}-contact`}>
+              <h3 id={`${titleId}-contact`}>{t('sos.guest.contactTitle')}</h3>
+              <TextField
+                label={t('sos.guest.phone')}
+                help={t('sos.guest.phoneHelp')}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="01XXXXXXXXX"
+                maxLength={20}
+                value={contactMobile}
+                onChange={(e) => setContactMobile(e.target.value)}
+                error={errors.contact}
+                required={guest}
+              />
+              {guest && (
+                <>
+                  <TextField label={t('sos.guest.name')} value={contactName} maxLength={80} autoComplete="name" onChange={(e) => setContactName(e.target.value)} />
+                  <p className="muted small">{t('sos.guest.privacy')}</p>
+                  <div className="sos-hp" aria-hidden="true">
+                    <label>
+                      Website
+                      <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+                    </label>
+                  </div>
+                </>
+              )}
+            </section>
 
             <fieldset className="sos-categories" aria-describedby={errors.category ? `${titleId}-cat-err` : undefined}>
               <legend>{t('sos.categoryLabel')}</legend>
@@ -576,34 +695,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
                   ))}
                 </SelectField>
               )}
-              <p className="muted small">{t('sos.privacy')}</p>
             </section>
-
-            {guest && (
-              <section className="sos-contact" aria-labelledby={`${titleId}-contact`}>
-                <h3 id={`${titleId}-contact`}>{t('sos.guest.contactTitle')}</h3>
-                <TextField
-                  label={t('sos.guest.phone')}
-                  help={t('sos.guest.phoneHelp')}
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  maxLength={20}
-                  value={contactMobile}
-                  onChange={(e) => setContactMobile(e.target.value)}
-                  error={errors.contact}
-                  required
-                />
-                <TextField label={t('sos.guest.name')} value={contactName} maxLength={80} autoComplete="name" onChange={(e) => setContactName(e.target.value)} />
-                <p className="muted small">{t('sos.guest.privacy')}</p>
-                <div className="sos-hp" aria-hidden="true">
-                  <label>
-                    Website
-                    <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
-                  </label>
-                </div>
-              </section>
-            )}
 
             <details className="sos-details">
               <summary>{t('sos.form.details')}</summary>
@@ -617,7 +709,6 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
               <TextField label={t('sos.form.additional')} value={additional} maxLength={500} onChange={(e) => setAdditional(e.target.value)} />
             </details>
 
-            {!guest && (
             <section className="sos-media" aria-labelledby={`${titleId}-media`}>
               <h3 id={`${titleId}-media`}>{t('sos.media.title')}</h3>
               {config.data && !mediaEnabled ? (
@@ -643,7 +734,7 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
                               setFiles((fs) => fs.filter((x) => x.localId !== f.localId));
                             }}
                           >
-                            <Trash2 size={16} aria-hidden />
+                            <X size={16} aria-hidden />
                           </button>
                         </li>
                       ))}
@@ -653,7 +744,8 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
                 </>
               )}
             </section>
-            )}
+
+            <p className="muted small">{t('sos.privacy')}</p>
 
             {submitError ? <ErrorState error={submitError} /> : null}
             {config.error ? <ErrorState error={config.error} onRetry={config.reload} /> : null}
@@ -672,30 +764,25 @@ export function SosDialog({ onClose }: { onClose: () => void }) {
 
 function MediaPickers({ disabled, onFiles }: { disabled: boolean; onFiles: (l: FileList | null) => void }) {
   const { t } = useTranslation();
-  const photo = useRef<HTMLInputElement>(null);
-  const video = useRef<HTMLInputElement>(null);
-  const any = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const device = useRef<HTMLInputElement>(null);
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     onFiles(e.target.files);
     e.target.value = '';
   };
+  // Two ways in: the camera (photo or video, the phone decides) and the gallery or files.
   return (
     <div className="sos-pickers">
-      <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => photo.current?.click()}>
-        <Camera size={16} aria-hidden />
-        {t('sos.media.photo')}
+      <button type="button" className="btn btn-secondary" disabled={disabled} onClick={() => camera.current?.click()}>
+        <Camera size={18} aria-hidden />
+        {t('sos.media.camera')}
       </button>
-      <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => video.current?.click()}>
-        <Video size={16} aria-hidden />
-        {t('sos.media.video')}
+      <button type="button" className="btn btn-secondary" disabled={disabled} onClick={() => device.current?.click()}>
+        <ImagePlus size={18} aria-hidden />
+        {t('sos.media.upload')}
       </button>
-      <button type="button" className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => any.current?.click()}>
-        <ImagePlus size={16} aria-hidden />
-        {t('sos.media.add')}
-      </button>
-      <input ref={photo} type="file" accept={EMERGENCY_MEDIA_LIMITS.imageTypes.join(',')} capture="environment" hidden onChange={change} />
-      <input ref={video} type="file" accept={EMERGENCY_MEDIA_LIMITS.videoTypes.join(',')} capture="environment" hidden onChange={change} />
-      <input ref={any} type="file" accept={ACCEPT} multiple hidden onChange={change} />
+      <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={change} />
+      <input ref={device} type="file" accept="image/*,video/*" multiple hidden onChange={change} />
     </div>
   );
 }
@@ -726,8 +813,23 @@ function Thumb({ kind, url, name }: { kind: 'image' | 'video'; url: string; name
 
 /** After the SOS is saved: the confirmation first, then each file uploads on its own with progress and retry. */
 /** What a visitor without an account sees after sending: the reference, and honest next steps. */
-function ReceiptPanel({ reference, created, onClose }: { reference: string; created: boolean; onClose: () => void }) {
+function ReceiptPanel({
+  reference,
+  created,
+  upload,
+  files,
+  onClose,
+}: {
+  reference: string;
+  created: boolean;
+  upload: GuestUpload | null;
+  files: PickedMedia[];
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
+  const uploads = useUploads(upload?.emergencyId ?? '', upload ? files : [], upload ?? undefined);
+  const failed = uploads.items.filter((u) => u.state === 'failed').length;
+  const running = uploads.items.some((u) => u.state === 'uploading' || u.state === 'waiting');
   return (
     <div className="sos-result">
       <Notice tone="ok">
@@ -738,6 +840,13 @@ function ReceiptPanel({ reference, created, onClose }: { reference: string; crea
         <p>{t('sos.guest.receiptHelp')}</p>
         <p className="muted small">{t('sos.disclaimer')}</p>
       </Notice>
+      {uploads.items.length > 0 && (
+        <>
+          {running && <p role="status">{t('sos.result.uploadingMedia')}</p>}
+          {!running && failed > 0 && <Notice tone="warn">{t('sos.result.mediaFailed', { n: formatNumber(failed) })}</Notice>}
+          <UploadList items={uploads.items} onRetry={uploads.retry} />
+        </>
+      )}
       <div className="form-actions form-actions-end">
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {t('common.close')}
@@ -780,7 +889,7 @@ function SentPanel({ emergency, created, files, onClose }: { emergency: SosView;
   );
 }
 
-function useUploads(emergencyId: string, files: PickedMedia[]) {
+function useUploads(emergencyId: string, files: PickedMedia[], guest?: GuestUpload) {
   const [items, setItems] = useState<UploadState[]>(() =>
     files.map((f) => ({ localId: f.localId, name: f.name, kind: f.kind, previewUrl: f.previewUrl, state: 'waiting', progress: 0 })),
   );
@@ -792,13 +901,13 @@ function useUploads(emergencyId: string, files: PickedMedia[]) {
       if (!file) return;
       patch({ state: 'uploading', progress: 0, error: undefined });
       try {
-        const id = await uploadMedia(emergencyId, file, mediaId, (r, mid) => patch({ progress: r, mediaId: mid }));
+        const id = await uploadMedia(emergencyId, file, mediaId, (r, mid) => patch({ progress: r, mediaId: mid }), guest);
         patch({ state: 'ready', progress: 1, mediaId: id });
       } catch (error) {
         patch({ state: 'failed', error });
       }
     },
-    [byId, emergencyId],
+    [byId, emergencyId, guest],
   );
   const started = useRef(false);
   useEffect(() => {
@@ -1040,6 +1149,7 @@ export function FieldSosPage() {
               key={e.id}
               e={e}
               now={now}
+              onChanged={list.reload}
               actions={
                 <>
                   <ClaimButton e={e} onDone={list.reload} />
@@ -1646,7 +1756,7 @@ export function EmergencyBoardPage() {
       {list.data && list.data.emergencies.length > 0 && (
         <div className="sos-list">
           {list.data.emergencies.map((e) => (
-            <SosCard key={e.id} e={e} now={now} actions={<MapsLink e={e} />} />
+            <SosCard key={e.id} e={e} now={now} onChanged={list.reload} actions={<MapsLink e={e} />} />
           ))}
         </div>
       )}

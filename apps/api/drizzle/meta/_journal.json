@@ -57,6 +57,13 @@
       "when": 1797021148250,
       "tag": "0007_sos_public",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797196874871,
+      "tag": "0008_sos_guest_media",
+      "breakpoints": true
     }
   ]
 }

@@ -111,6 +111,14 @@ describe('creating an SOS (Observer)', () => {
     await w.client.call('POST', `/api/sos/${e.id}/cancel`, { session: observer, body: {} });
   });
 
+  it('keeps the phone number the reporter typed, and shows it to staff instead of the account number', async () => {
+    const r = await w.client.call<SosBody>('POST', '/api/sos', { session: observer2, body: sosInput({ contactMobile: '01977665544' }) });
+    expect(r.status).toBe(201);
+    const asStaff = await w.client.call<SosBody>('GET', `/api/sos/${r.body.emergency.id}`, { session: w.opAdmin });
+    expect(asStaff.body.emergency.reporter.mobile).toBe('01977665544');
+    expect((await w.client.call('POST', '/api/sos', { session: observer2, body: sosInput({ contactMobile: '123' }) })).status).toBe(400);
+  });
+
   it('returns the first SOS when the same request is sent again (duplicate protection)', async () => {
     const input = sosInput({ category: 'medical' });
     const first = await w.client.call<SosBody>('POST', '/api/sos', { session: observer, body: input });
@@ -536,6 +544,39 @@ describe('public SOS (no account)', () => {
     expect(noPlace.body).toContain('location_required');
   });
 
+  it('lets the visitor attach a photo with the upload token, and shows it to staff', async () => {
+    const r = await send(guestInput({ contactMobile: '01911222340' }));
+    const body = r.json() as { reference: string; upload: { emergencyId: string; token: string } | null };
+    expect(body.upload).not.toBeNull();
+    const { emergencyId, token } = body.upload as { emergencyId: string; token: string };
+    const base = `/api/sos/public/${emergencyId}/media`;
+    const post = (url: string, payload: Record<string, unknown>) => env.app.inject({ method: 'POST', url, payload });
+
+    // No token, a wrong token and another SOS's token all fail.
+    expect((await post(base, { mime: 'image/jpeg', sizeBytes: JPEG.length })).statusCode).toBe(400);
+    expect((await post(base, { mime: 'image/jpeg', sizeBytes: JPEG.length, token: `${token}x` })).statusCode).toBe(403);
+    const other = (await send(guestInput({ contactMobile: '01911222341' }))).json() as { upload: { token: string } };
+    expect((await post(base, { mime: 'image/jpeg', sizeBytes: JPEG.length, token: other.upload.token })).statusCode).toBe(403);
+
+    const init = await post(base, { mime: 'image/jpeg', sizeBytes: JPEG.length, token });
+    expect(init.statusCode).toBe(201);
+    const { media, upload } = init.json() as { media: { id: string }; upload: { url: string } };
+    expect((await env.app.inject({ method: 'PUT', url: upload.url, payload: JPEG, headers: { 'content-type': 'image/jpeg' } })).statusCode).toBe(204);
+    const done = await post(`${base}/${media.id}/complete`, { token });
+    expect(done.json()).toMatchObject({ media: { status: 'ready' } });
+
+    const detail = await w.client.call<{ media: { kind: string; url: string | null; byReporter: boolean }[]; emergency: { mediaCount: number } }>('GET', `/api/sos/${emergencyId}`, {
+      session: w.orgA.coordinator,
+    });
+    expect(detail.body.emergency.mediaCount).toBe(1);
+    expect(detail.body.media[0]).toMatchObject({ kind: 'image', byReporter: true });
+    expect(detail.body.media[0]?.url).toMatch(/^\/api\/sos\/media\//);
+    // The same type and content checks apply: a PNG body sent as image/jpeg is refused.
+    const bad = (await post(base, { mime: 'image/jpeg', sizeBytes: 100, token })).json() as { media: { id: string }; upload: { url: string } };
+    await env.app.inject({ method: 'PUT', url: bad.upload.url, payload: Buffer.alloc(100, 1), headers: { 'content-type': 'image/jpeg' } });
+    expect((await post(`${base}/${bad.media.id}/complete`, { token })).statusCode).toBe(400);
+  });
+
   it('stores nothing for a bot that fills the hidden field', async () => {
     const before = await queryOne<{ n: number }>(db(), sql`select count(*)::int as n from emergency`);
     const r = await send(guestInput({ website: 'http://spam.example', contactMobile: '01911222335' }));
@@ -574,6 +615,16 @@ describe('public SOS (no account)', () => {
     const row = await queryOne<Record<string, unknown>>(db(), sql`select guest_name, guest_mobile, address_text, redacted_at from emergency where emergency_id = ${id}`);
     expect(row).toMatchObject({ guest_name: null, guest_mobile: null, address_text: null });
     expect(row?.redacted_at).not.toBeNull();
+  });
+
+  it('refuses the upload token for a signed-in SOS and once the token has expired', async () => {
+    const mine = await create(observer);
+    const forged = `${Math.floor(env.clock.t / 1000) + 600}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
+    expect((await env.app.inject({ method: 'POST', url: `/api/sos/public/${mine.id}/media`, payload: { mime: 'image/jpeg', sizeBytes: 10, token: forged } })).statusCode).toBe(403);
+    const r = (await send(guestInput({ contactMobile: '01911222342' }))).json() as { upload: { emergencyId: string; token: string } };
+    await w.advance(31 * 60_000);
+    const late = await env.app.inject({ method: 'POST', url: `/api/sos/public/${r.upload.emergencyId}/media`, payload: { mime: 'image/jpeg', sizeBytes: 10, token: r.upload.token } });
+    expect(late.statusCode).toBe(403);
   });
 });
 

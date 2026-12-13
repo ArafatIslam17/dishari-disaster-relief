@@ -111,6 +111,12 @@ export interface SosConfig {
   media: { enabled: boolean; driver: string | null; limits: { maxFiles: number; imageMaxBytes: number; videoMaxBytes: number; videoMaxSeconds: number } };
 }
 
+/** What a public (no account) reporter gets back to attach photos to the SOS it just made. */
+export interface GuestUpload {
+  emergencyId: string;
+  token: string;
+}
+
 export interface UploadTarget {
   method: 'PUT';
   url: string;
@@ -142,8 +148,9 @@ export const sosApi = {
     ),
   create: (input: CreateEmergencyInput) => api.post<{ created: boolean; emergency: SosView }>('/api/sos', input),
   /** From the public page, without an account: answers with the reference only. */
-  createPublic: (input: CreatePublicEmergencyInput) => api.post<{ created: boolean; reference: string; status: string }>('/api/sos/public', input),
-  publicConfig: (signal?: AbortSignal) => api.get<{ enabled: boolean }>('/api/sos/public-config', signal),
+  createPublic: (input: CreatePublicEmergencyInput) =>
+    api.post<{ created: boolean; reference: string; status: string; upload: GuestUpload | null }>('/api/sos/public', input),
+  publicConfig: (signal?: AbortSignal) => api.get<{ enabled: boolean; mediaEnabled: boolean }>('/api/sos/public-config', signal),
   list: (view: SosListView, operationId?: string, signal?: AbortSignal) =>
     api.get<{ emergencies: SosView[]; serverTime: string }>(`/api/sos?view=${view}${operationId ? `&operationId=${enc(operationId)}` : ''}`, signal),
   stats: (operationId?: string, signal?: AbortSignal) =>
@@ -166,6 +173,12 @@ export const sosApi = {
     api.post<{ media: { id: string }; upload: UploadTarget }>(`/api/sos/${enc(id)}/media`, body),
   mediaRetry: (id: string, mediaId: string) => api.post<{ upload: UploadTarget }>(`/api/sos/${enc(id)}/media/${enc(mediaId)}/retry`, {}),
   mediaComplete: (id: string, mediaId: string) => api.post<{ media: { id: string; status: string } }>(`/api/sos/${enc(id)}/media/${enc(mediaId)}/complete`, {}),
+  guestMediaInit: (g: GuestUpload, body: { mime: string; sizeBytes: number; durationSec?: number }) =>
+    api.post<{ media: { id: string }; upload: UploadTarget }>(`/api/sos/public/${enc(g.emergencyId)}/media`, { ...body, token: g.token }),
+  guestMediaRetry: (g: GuestUpload, mediaId: string) =>
+    api.post<{ upload: UploadTarget }>(`/api/sos/public/${enc(g.emergencyId)}/media/${enc(mediaId)}/retry`, { token: g.token }),
+  guestMediaComplete: (g: GuestUpload, mediaId: string) =>
+    api.post<{ media: { id: string; status: string } }>(`/api/sos/public/${enc(g.emergencyId)}/media/${enc(mediaId)}/complete`, { token: g.token }),
   mediaRemove: (id: string, mediaId: string) => api.post<{ ok: true }>(`/api/sos/${enc(id)}/media/${enc(mediaId)}/remove`, {}),
   availability: (signal?: AbortSignal) => api.get<{ status: VolunteerAvailability; updatedAt: string | null }>('/api/sos/availability', signal),
   setAvailability: (status: VolunteerAvailability) => api.request<{ status: VolunteerAvailability; updatedAt: string }>('/api/sos/availability', { method: 'PUT', body: { status } }),

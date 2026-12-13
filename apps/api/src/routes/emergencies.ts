@@ -10,7 +10,7 @@
  * emergency_status_event history and the audit trail, and runs under a row lock. Claiming an SOS is
  * one conditional UPDATE, so two volunteers can never both take the same one.
  */
-import { randomInt } from 'node:crypto';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -105,6 +105,26 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
   const mediaTypes = [...EMERGENCY_MEDIA_LIMITS.imageTypes, ...EMERGENCY_MEDIA_LIMITS.videoTypes];
   app.addContentTypeParser(mediaTypes, (_request, payload, done) => done(null, payload));
 
+  // A public reporter has no session, so the create call hands back a short-lived token that lets this
+  // browser (and only it) attach photos and videos to the SOS it just made. HMAC over id and expiry.
+  const GUEST_UPLOAD_TTL_SECONDS = 30 * 60;
+  const guestKey = createHmac('sha256', Buffer.from(ctx.config.JWT_SECRET, 'base64')).update('relief:sos-guest-upload:v1').digest();
+  const guestSig = (id: string, exp: number) => createHmac('sha256', guestKey).update(`${id}|${exp}`).digest('base64url');
+  const guestToken = (id: string) => {
+    const exp = Math.floor(ctx.now().getTime() / 1000) + GUEST_UPLOAD_TTL_SECONDS;
+    return `${exp}.${guestSig(id, exp)}`;
+  };
+  function assertGuestToken(id: string, token: string): void {
+    const [expText = '', sig = ''] = token.split('.');
+    const exp = Number(expText);
+    const expected = Buffer.from(guestSig(id, exp));
+    const given = Buffer.from(sig);
+    if (!Number.isInteger(exp) || exp * 1000 < ctx.now().getTime() || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw forbidden('media_link_expired');
+    }
+  }
+  const guestUpload = (id: string) => (media ? { emergencyId: id, token: guestToken(id) } : null);
+
   /** The SOS as the caller sees it, freshly read. */
   async function view(auth: AuthInfo, id: string) {
     const { row, relation } = await loadVisible(ctx, auth, id);
@@ -146,7 +166,7 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
   // Public page: whether visitors without an account can send an SOS right now. No session needed.
   app.get('/api/sos/public-config', async () => {
     const settings = await loadSettings(ctx.db);
-    return { enabled: settings.sosEnabled && settings.publicSosEnabled };
+    return { enabled: settings.sosEnabled && settings.publicSosEnabled, mediaEnabled: !!media, limits: EMERGENCY_MEDIA_LIMITS };
   });
 
   app.get('/api/sos/areas', { preHandler: anyone }, async (request) => {
@@ -199,7 +219,7 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
                                        location_source, latitude, longitude, accuracy_m, location_captured_at, device_lat, device_lng,
                                        device_accuracy_m, address_text, escalate_due_at, reported_at, created_at, updated_at)
                 values (${id}, ${reference}, ${input.operationId}, ${input.areaId ?? null}, ${auth?.userId ?? null},
-                        ${guest?.name ?? null}, ${guest?.mobile ?? null}, ${input.clientRequestId},
+                        ${guest?.name ?? null}, ${guest?.mobile ?? input.contactMobile ?? null}, ${input.clientRequestId},
                         ${input.category}, ${priority}, 'pending', ${input.description ?? null}, ${input.assistanceNeeded ?? null},
                         ${input.peopleAffected ?? null}, ${input.additionalInfo ?? null}, ${source},
                         ${loc ? loc.lat.toFixed(6) : null}, ${loc ? loc.lng.toFixed(6) : null},
@@ -294,13 +314,13 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     const refOf = async (emergencyId: string) =>
       (await queryOne<{ reference: string; status: string }>(ctx.db, sql`select reference, status from emergency where emergency_id = ${emergencyId}`)) as { reference: string; status: string };
     const earlier = await queryOne<{ id: string }>(ctx.db, byRequest);
-    if (earlier) return reply.status(200).send({ created: false, ...(await refOf(earlier.id)) });
+    if (earlier) return reply.status(200).send({ created: false, ...(await refOf(earlier.id)), upload: guestUpload(earlier.id) });
 
     const since = new Date(ctx.now().getTime() - 3_600_000);
     const [{ open, recent } = { open: 0, recent: 0 }] = await query<{ open: number; recent: number }>(
       ctx.db,
       sql`select count(*) filter (where ${OPEN_SQL})::int as open, count(*) filter (where e.created_at >= ${since})::int as recent
-            from emergency e where e.guest_mobile = ${input.contactMobile}`,
+            from emergency e where e.reporter_id is null and e.guest_mobile = ${input.contactMobile}`,
     );
     if (open >= settings.maxOpenPerReporter) throw conflictError('too_many_open_sos', { max: settings.maxOpenPerReporter });
     if (recent >= 6) throw new AppError(429, 'sos_rate_limited');
@@ -308,7 +328,7 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
 
     const guest = { mobile: input.contactMobile, name: input.contactName };
     const { id, created } = await insertEmergency(input, settings, { guest }, byRequest);
-    return reply.status(created ? 201 : 200).send({ created, ...(await refOf(id)) });
+    return reply.status(created ? 201 : 200).send({ created, ...(await refOf(id)), upload: guestUpload(id) });
   });
 
   // ------------------------------------------------------------------ list, stats, detail
@@ -425,7 +445,7 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
       storage: string;
       storage_key: string;
       status: string;
-      uploaded_by: string;
+      uploaded_by: string | null;
       created_at: Date;
     }>(
       ctx.db,
@@ -443,10 +463,10 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
         durationSec: m.duration_sec,
         status: m.status,
         mine: m.uploaded_by === auth.userId,
-        byReporter: m.uploaded_by === row.reporter_id,
+        byReporter: m.uploaded_by === row.reporter_id, // a public reporter's media has neither
         createdAt: new Date(m.created_at).toISOString(),
         url: m.status === 'ready' && media && media.driver === m.storage ? media.readUrl({ mediaId: m.id, key: m.storage_key, mime: m.mime }, now) : null,
-        canRemove: m.uploaded_by === auth.userId && !isTerminal(row.status) && relation !== 'system',
+        canRemove: m.uploaded_by !== null && m.uploaded_by === auth.userId && !isTerminal(row.status) && relation !== 'system',
       }));
   }
 
@@ -761,8 +781,81 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  // ---- public reporter media: the same checks, authorised by the token the public create call returned
+  const guestBody = z.object({ token: z.string().min(10).max(200) });
+  /** The public SOS this token belongs to; anything else (closed, redacted, signed-in report) is not found. */
+  async function guestEmergency(id: string, token: string) {
+    assertGuestToken(id, token);
+    const row = await loadEmergencyRow(ctx.db, id);
+    if (row.reporter_id !== null || row.redacted_at !== null) throw notFound('sos_not_found');
+    if (isTerminal(row.status)) throw conflictError('sos_closed');
+    return row;
+  }
+  async function guestMedia(id: string, mediaId: string) {
+    const m = await queryOne<{ kind: 'image' | 'video'; mime: string; storage: string; storage_key: string; status: string }>(
+      ctx.db,
+      sql`select kind, mime, storage, storage_key, status from emergency_media where media_id = ${mediaId} and emergency_id = ${id} and uploaded_by is null`,
+    );
+    if (!m) throw notFound('media_not_found');
+    return m;
+  }
+
+  app.post('/api/sos/public/:id/media', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (request, reply) => {
+    const { id } = idParams.parse(request.params);
+    const store = requireMedia();
+    const { token, ...rest } = parse(guestBody.merge(emergencyMediaInitSchema), request.body);
+    await guestEmergency(id, token);
+    const kind = mediaKindOf(rest.mime);
+    if (!kind) throw badRequest('media_type_not_allowed');
+    if (rest.sizeBytes > mediaMaxBytes(kind)) throw badRequest('media_too_large', { maxMb: mediaMaxBytes(kind) / 1024 / 1024 });
+    if (kind === 'video' && rest.durationSec !== undefined && rest.durationSec > EMERGENCY_MEDIA_LIMITS.videoMaxSeconds) {
+      throw badRequest('video_too_long', { seconds: EMERGENCY_MEDIA_LIMITS.videoMaxSeconds });
+    }
+    const mediaId = uuidv7();
+    const key = mediaKey(id, mediaId);
+    await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from emergency where emergency_id = ${id} for update`);
+      const [{ n } = { n: 0 }] = await query<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from emergency_media where emergency_id = ${id} and status in ('pending', 'ready')`,
+      );
+      if (n >= EMERGENCY_MEDIA_LIMITS.maxFiles) throw conflictError('media_limit_reached', { max: EMERGENCY_MEDIA_LIMITS.maxFiles });
+      await tx.execute(
+        sql`insert into emergency_media (media_id, emergency_id, uploaded_by, kind, mime, size_bytes, duration_sec, storage, storage_key, status, created_at)
+            values (${mediaId}, ${id}, null, ${kind}, ${rest.mime}, ${rest.sizeBytes},
+                    ${rest.durationSec !== undefined ? Math.round(rest.durationSec) : null}, ${store.driver}, ${key}, 'pending', ${ctx.now()})`,
+      );
+    });
+    return reply.status(201).send({
+      media: { id: mediaId, kind, mime: rest.mime, sizeBytes: rest.sizeBytes, status: 'pending' },
+      upload: store.uploadTarget({ mediaId, key, mime: rest.mime }, ctx.now()),
+    });
+  });
+
+  app.post('/api/sos/public/:id/media/:mediaId/retry', async (request) => {
+    const { id, mediaId } = mediaParams.parse(request.params);
+    const store = requireMedia();
+    await guestEmergency(id, parse(guestBody, request.body).token);
+    const m = await guestMedia(id, mediaId);
+    if (m.status !== 'pending') throw conflictError('media_not_pending');
+    if (m.storage !== store.driver) throw conflictError('media_storage_changed');
+    return { upload: store.uploadTarget({ mediaId, key: m.storage_key, mime: m.mime }, ctx.now()) };
+  });
+
+  app.post('/api/sos/public/:id/media/:mediaId/complete', async (request) => {
+    const { id, mediaId } = mediaParams.parse(request.params);
+    const store = requireMedia();
+    const row = await guestEmergency(id, parse(guestBody, request.body).token);
+    const m = await guestMedia(id, mediaId);
+    if (m.status === 'ready') return { media: { id: mediaId, status: 'ready' } };
+    if (m.status !== 'pending') throw conflictError('media_not_pending');
+    const stored = await store.inspect(m.storage_key);
+    if (!stored) throw conflictError('media_not_uploaded');
+    return finishMedia(SYSTEM_ACTOR, id, row, mediaId, m, stored);
+  });
+
   async function ownMedia(auth: AuthInfo, id: string, mediaId: string) {
-    const m = await queryOne<{ id: string; uploaded_by: string; kind: 'image' | 'video'; mime: string; storage: string; storage_key: string; status: string }>(
+    const m = await queryOne<{ id: string; uploaded_by: string | null; kind: 'image' | 'video'; mime: string; storage: string; storage_key: string; status: string }>(
       ctx.db,
       sql`select media_id as id, uploaded_by, kind, mime, storage, storage_key, status
             from emergency_media where media_id = ${mediaId} and emergency_id = ${id}`,
@@ -783,22 +876,21 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     return { upload: store.uploadTarget({ mediaId, key: m.storage_key, mime: m.mime }, ctx.now()) };
   });
 
-  /** After the browser's PUT: checks the stored object's real size and type before anyone can see it. */
-  app.post('/api/sos/:id/media/:mediaId/complete', { preHandler: anyone }, async (request) => {
-    const auth = authOf(request);
-    const { id, mediaId } = mediaParams.parse(request.params);
+  /** Shared by the signed-in and public upload paths: verifies the stored object, then makes it visible. */
+  async function finishMedia(
+    actor: Parameters<typeof audit>[2],
+    id: string,
+    row: EmergencyRow,
+    mediaId: string,
+    m: { kind: 'image' | 'video'; mime: string; storage_key: string },
+    stored: { size: number; head: Uint8Array },
+  ) {
     const store = requireMedia();
-    const { row } = await loadVisible(ctx, auth, id);
-    const m = await ownMedia(auth, id, mediaId);
-    if (m.status === 'ready') return { media: { id: mediaId, status: 'ready' } };
-    if (m.status !== 'pending') throw conflictError('media_not_pending');
-    const stored = await store.inspect(m.storage_key);
-    if (!stored) throw conflictError('media_not_uploaded');
     const reason = stored.size <= 0 ? 'empty' : stored.size > mediaMaxBytes(m.kind) ? 'too_large' : !sniffMatches(m.mime, sniffMediaType(stored.head)) ? 'content_mismatch' : null;
     if (reason) {
       await store.remove(m.storage_key).catch(() => undefined);
       await ctx.db.execute(sql`update emergency_media set status = 'failed', failure_reason = ${reason} where media_id = ${mediaId}`);
-      await audit(ctx.db, ctx.crypto, actorOf(auth), {
+      await audit(ctx.db, ctx.crypto, actor, {
         action: 'sos.media_rejected',
         entityType: 'emergency',
         entityId: id,
@@ -810,7 +902,7 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     await ctx.db.execute(
       sql`update emergency_media set status = 'ready', size_bytes = ${stored.size}, uploaded_at = ${ctx.now()} where media_id = ${mediaId} and status = 'pending'`,
     );
-    await audit(ctx.db, ctx.crypto, actorOf(auth), {
+    await audit(ctx.db, ctx.crypto, actor, {
       action: 'sos.media_uploaded',
       entityType: 'emergency',
       entityId: id,
@@ -818,6 +910,20 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
       details: { reference: row.reference, mediaId, kind: m.kind, sizeBytes: stored.size },
     });
     return { media: { id: mediaId, status: 'ready' } };
+  }
+
+  /** After the browser's PUT: checks the stored object's real size and type before anyone can see it. */
+  app.post('/api/sos/:id/media/:mediaId/complete', { preHandler: anyone }, async (request) => {
+    const auth = authOf(request);
+    const { id, mediaId } = mediaParams.parse(request.params);
+    const store = requireMedia();
+    const { row } = await loadVisible(ctx, auth, id);
+    const m = await ownMedia(auth, id, mediaId);
+    if (m.status === 'ready') return { media: { id: mediaId, status: 'ready' } };
+    if (m.status !== 'pending') throw conflictError('media_not_pending');
+    const stored = await store.inspect(m.storage_key);
+    if (!stored) throw conflictError('media_not_uploaded');
+    return finishMedia(actorOf(auth), id, row, mediaId, m, stored);
   });
 
   app.post('/api/sos/:id/media/:mediaId/remove', { preHandler: anyone }, async (request) => {

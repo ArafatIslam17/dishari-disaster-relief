@@ -32,7 +32,15 @@ export function SosFab({ operation: current }: { operation: OperationSummary | n
       void (async () => {
         for (const f of files ?? []) await uploadMedia(emergency.id, f, undefined, () => undefined).catch(() => undefined);
       })();
-    }, (reference) => toast(t('sos.guest.sentLater', { ref: reference })));
+    }, (reference, upload, clientRequestId) => {
+      toast(t('sos.guest.sentLater', { ref: reference }));
+      const files = pendingFiles.get(clientRequestId);
+      pendingFiles.delete(clientRequestId);
+      if (!upload) return;
+      void (async () => {
+        for (const f of files ?? []) await uploadMedia(upload.emergencyId, f, undefined, () => undefined, upload).catch(() => undefined);
+      })();
+    });
   }, [toast, t]);
 
   useEffect(() => {

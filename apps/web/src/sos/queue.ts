@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from 'react';
 import type { CreateEmergencyInput, CreatePublicEmergencyInput } from '@relief/shared';
 import { ApiError } from '../api/client';
-import { sosApi, type SosView } from './api';
+import { sosApi, type GuestUpload, type SosView } from './api';
 import type { PickedMedia } from './media';
 
 export interface QueuedSos {
@@ -84,7 +84,7 @@ const isPublic = (input: QueuedSos['input']): input is CreatePublicEmergencyInpu
 export type SendOutcome =
   | { kind: 'sent'; emergency: SosView; created: boolean }
   /** A public report was saved; there is no account to track it with, so only its reference comes back. */
-  | { kind: 'receipt'; reference: string; created: boolean }
+  | { kind: 'receipt'; reference: string; created: boolean; upload: GuestUpload | null }
   | { kind: 'queued' }
   | { kind: 'failed'; error: unknown };
 
@@ -102,7 +102,7 @@ export async function sendSos(input: CreateEmergencyInput | CreatePublicEmergenc
     if (isPublic(input)) {
       const res = await sosApi.createPublic(input);
       write(read().filter((q) => q.clientRequestId !== id));
-      return { kind: 'receipt', reference: res.reference, created: res.created };
+      return { kind: 'receipt', reference: res.reference, created: res.created, upload: res.upload };
     }
     const res = await sosApi.create(input);
     write(read().filter((q) => q.clientRequestId !== id));
@@ -123,14 +123,17 @@ export async function sendSos(input: CreateEmergencyInput | CreatePublicEmergenc
 
 let flushing = false;
 /** Sends every waiting report, one at a time. Returns what was sent (for follow-up media uploads). */
-export async function flushQueue(onSent?: (clientRequestId: string, emergency: SosView) => void, onReceipt?: (reference: string) => void): Promise<void> {
+export async function flushQueue(
+  onSent?: (clientRequestId: string, emergency: SosView) => void,
+  onReceipt?: (reference: string, upload: GuestUpload | null, clientRequestId: string) => void,
+): Promise<void> {
   if (flushing || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
   flushing = true;
   try {
     for (const q of read().filter((x) => x.state === 'waiting')) {
       const outcome = await sendSos(q.input);
       if (outcome.kind === 'sent') onSent?.(q.clientRequestId, outcome.emergency);
-      if (outcome.kind === 'receipt') onReceipt?.(outcome.reference);
+      if (outcome.kind === 'receipt') onReceipt?.(outcome.reference, outcome.upload, q.clientRequestId);
       if (outcome.kind === 'queued') break; // still offline: stop until the next attempt
     }
   } finally {

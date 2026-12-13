@@ -908,7 +908,7 @@ export const emergency = pgTable(
     areaId: uuid('area_id').references(() => area.id),
     /** Null for a report sent from the public page by someone without an account (see guestMobile). */
     reporterId: uuid('reporter_id').references(() => appUser.id),
-    /** Contact details of a public (no account) reporter; removed by retention like the location. */
+    /** Phone the reporter gave on the form (required for a public reporter, optional for an account holder); removed by retention like the location. */
     guestName: varchar('guest_name', { length: 80 }),
     guestMobile: varchar('guest_mobile', { length: 15 }),
     /** Client-generated id; a retried submit returns the first SOS (duplicate protection). */
@@ -1004,9 +1004,8 @@ export const emergencyMedia = pgTable(
     emergencyId: uuid('emergency_id')
       .notNull()
       .references(() => emergency.id),
-    uploadedBy: uuid('uploaded_by')
-      .notNull()
-      .references(() => appUser.id),
+    /** Null for a photo or video sent by a public (no account) reporter. */
+    uploadedBy: uuid('uploaded_by').references(() => appUser.id),
     kind: varchar('kind', { length: 5 }).notNull(),
     mime: varchar('mime', { length: 40 }).notNull(),
     sizeBytes: integer('size_bytes').notNull(),

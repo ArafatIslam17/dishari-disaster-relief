@@ -102,7 +102,7 @@ export async function visibilityFilter(ctx: AppContext, auth: AuthInfo): Promise
 export const EMERGENCY_SELECT = sql`
   select e.emergency_id as id, e.reference, e.operation_id, o.name as operation_name, o.status as operation_status,
          e.area_id, a.upazila, a.union_name, a.ward, a.upazila_bn, a.union_bn,
-         e.reporter_id, coalesce(r.full_name, e.guest_name, '') as reporter_name, coalesce(r.mobile_number, e.guest_mobile, '') as reporter_mobile,
+         e.reporter_id, coalesce(r.full_name, e.guest_name, '') as reporter_name, coalesce(e.guest_mobile, r.mobile_number, '') as reporter_mobile,
          e.category, e.priority, e.status, e.version, e.description, e.assistance_needed, e.people_affected, e.additional_info,
          e.location_source, e.latitude::float8 as lat, e.longitude::float8 as lng, e.accuracy_m, e.location_captured_at,
          e.device_lat::float8 as device_lat, e.device_lng::float8 as device_lng, e.device_accuracy_m, e.address_text,

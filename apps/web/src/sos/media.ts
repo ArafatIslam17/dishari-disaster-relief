@@ -6,7 +6,7 @@
  */
 import { EMERGENCY_MEDIA_LIMITS, mediaKindOf, mediaMaxBytes, type MediaKind } from '@relief/shared';
 import { ApiError } from '../api/client';
-import { sosApi, type UploadTarget } from './api';
+import { sosApi, type GuestUpload, type UploadTarget } from './api';
 
 export type MediaProblem =
   | { key: 'typeNotAllowed'; name: string }
@@ -149,12 +149,14 @@ export async function uploadMedia(
   file: PickedMedia,
   mediaId: string | undefined,
   onProgress: (ratio: number, mediaId: string) => void,
+  /** Set for a public (no account) report: the token its create call returned. */
+  guest?: GuestUpload,
 ): Promise<string> {
   let id = mediaId;
   let target: UploadTarget | null = null;
   if (id) {
     try {
-      target = (await sosApi.mediaRetry(emergencyId, id)).upload;
+      target = (guest ? await sosApi.guestMediaRetry(guest, id) : await sosApi.mediaRetry(emergencyId, id)).upload;
     } catch (err) {
       // The earlier record was rejected or removed: start a new one.
       if (!(err instanceof ApiError) || err.status !== 409) throw err;
@@ -162,18 +164,19 @@ export async function uploadMedia(
     }
   }
   if (!id || !target) {
-    const init = await sosApi.mediaInit(emergencyId, {
+    const body = {
       mime: file.mime,
       sizeBytes: file.blob.size,
       ...(file.durationSec !== undefined ? { durationSec: Math.ceil(file.durationSec) } : {}),
-    });
+    };
+    const init = guest ? await sosApi.guestMediaInit(guest, body) : await sosApi.mediaInit(emergencyId, body);
     id = init.media.id;
     target = init.upload;
   }
   const mid = id;
   onProgress(0, mid);
   await put(target, file.blob, (r) => onProgress(r, mid));
-  await sosApi.mediaComplete(emergencyId, mid);
+  await (guest ? sosApi.guestMediaComplete(guest, mid) : sosApi.mediaComplete(emergencyId, mid));
   onProgress(1, mid);
   return mid;
 }

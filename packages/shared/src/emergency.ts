@@ -212,7 +212,11 @@ const emergencyFields = {
 const needsLocation = (v: { location?: unknown; addressText?: string }) => !!v.location || (v.addressText?.length ?? 0) >= 3;
 
 export const createEmergencySchema = z
-  .object(emergencyFields)
+  .object({
+    ...emergencyFields,
+    /** Optional for a signed-in reporter: the number responders should call (defaults to the account's). */
+    contactMobile: phoneSchema.optional(),
+  })
   .refine(needsLocation, { path: ['location'], message: 'location_required' });
 export type CreateEmergencyInput = z.input<typeof createEmergencySchema>;
 

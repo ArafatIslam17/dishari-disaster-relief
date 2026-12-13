@@ -67,10 +67,15 @@
 /* ---------- the SOS form ---------- */
 .sos-dialog {
   width: min(calc(100vw - 2 * var(--s3)), 42rem);
+  max-width: 100vw;
   max-height: calc(100dvh - 2 * var(--s3));
   padding: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  /* Body padding, reused so the sticky Send button sits flush with the bottom edge. */
+  --sos-pad-x: var(--s5);
+  --sos-pad-b: var(--s5);
 }
 .sos-dialog:not([open]) {
   display: none;
@@ -84,6 +89,17 @@
   border-bottom: 1px solid var(--line);
   background: var(--unserved-bg);
 }
+.sos-dialog-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+}
+.sos-dialog-tools .lang-switch button,
+.sos-dialog-tools .icon-btn {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
 .sos-dialog-head h2 {
   display: flex;
   align-items: center;
@@ -93,8 +109,25 @@
   font-size: var(--t-xl);
 }
 .sos-dialog-body {
-  padding: var(--s4) var(--s5) var(--s5);
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--s4) var(--sos-pad-x) var(--sos-pad-b);
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+.sos-form > *,
+.sos-dialog-body .field {
+  min-width: 0;
+}
+.sos-form input,
+.sos-form textarea,
+.sos-form select {
+  max-width: 100%;
+  /* 16px stops iOS from zooming the page when a field is focused. */
+  font-size: max(1rem, var(--t-base));
 }
 .sos-form {
   display: grid;
@@ -115,8 +148,13 @@
 }
 .sos-category-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s2);
+}
+@media (min-width: 36rem) {
+  .sos-category-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .sos-category {
   position: relative;
@@ -124,7 +162,10 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s1);
-  min-height: var(--target-field, 3rem);
+  min-height: 5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   padding: var(--s3);
   border: 1.5px solid var(--line-strong);
   border-radius: var(--r-1);
@@ -203,6 +244,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
+  padding: var(--s2) var(--s3) 0 0;
 }
 .sos-thumbs li {
   position: relative;
@@ -217,20 +259,25 @@
 }
 .sos-thumb-remove {
   position: absolute;
-  top: -0.5rem;
-  right: -0.5rem;
+  top: -0.75rem;
+  right: -0.75rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   background: var(--surface);
   border: 1px solid var(--line-strong);
 }
 .sos-submit-row {
   position: sticky;
-  bottom: calc(-1 * var(--s5));
-  padding: var(--s3) 0 var(--s1);
+  bottom: calc(-1 * var(--sos-pad-b));
+  margin-bottom: calc(-1 * var(--sos-pad-b));
+  padding: var(--s3) 0 max(var(--s3), env(safe-area-inset-bottom));
+  z-index: 1;
   background: linear-gradient(to bottom, transparent, var(--surface) 30%);
 }
 .btn.sos-submit {
   width: 100%;
   min-height: 3.5rem;
+  border-radius: var(--r-pill);
   background: var(--unserved);
   color: var(--surface);
   font-size: var(--t-lg);
@@ -757,4 +804,99 @@
   width: 1px;
   height: 1px;
   overflow: hidden;
+}
+
+/* ---------- phones: the form fills the screen and scrolls inside it ---------- */
+.sos-pickers {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s2);
+}
+.sos-pickers .btn {
+  min-height: 2.75rem;
+  justify-content: center;
+}
+@media (min-width: 36rem) {
+  .sos-pickers {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.sos-location-actions .btn,
+.sos-details summary {
+  min-height: 2.75rem;
+}
+@media (max-width: 40rem) {
+  .sos-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    --sos-pad-x: var(--s4);
+    --sos-pad-b: var(--s3);
+  }
+  .sos-dialog-head {
+    padding: var(--s3) var(--s4);
+    padding-top: max(var(--s3), env(safe-area-inset-top));
+  }
+  .sos-dialog-head h2 {
+    font-size: var(--t-lg);
+  }
+  .sos-dialog-tools {
+    gap: var(--s1);
+  }
+}
+@media (max-width: 24rem) {
+  .sos-dialog-head h2 {
+    font-size: var(--t-md);
+  }
+  .sos-category {
+    padding: var(--s2);
+  }
+}
+
+/* ---------- responder cards: media preview and actions on phones ---------- */
+.sos-card-media {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+.sos-gallery-card {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+}
+.sos-gallery-card video {
+  background: #000;
+}
+.sos-card,
+.sos-card-title {
+  min-width: 0;
+}
+.sos-card-facts li,
+.sos-card-desc {
+  overflow-wrap: anywhere;
+}
+.sos-card-actions .btn {
+  min-height: 2.75rem;
+}
+@media (max-width: 30rem) {
+  .sos-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sos-card {
+    padding: var(--s3);
+  }
+  .sos-card-head {
+    flex-wrap: wrap;
+  }
+  .sos-card-tags {
+    justify-content: flex-start;
+  }
+  .sos-card-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .sos-fab {
+    right: max(var(--s3), env(safe-area-inset-right));
+    bottom: max(var(--s3), env(safe-area-inset-bottom));
+  }
 }

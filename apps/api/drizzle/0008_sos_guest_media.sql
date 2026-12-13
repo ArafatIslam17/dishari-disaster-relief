@@ -1,0 +1,1 @@
+ALTER TABLE "emergency_media" ALTER COLUMN "uploaded_by" DROP NOT NULL;

@@ -41,7 +41,7 @@ describe('Migration 0006: emergency SOS on existing data', () => {
     await db.execute(sql`insert into disaster_type (id, name_en, name_bn) values ('0190a000-0000-7000-8000-0000000000a1', 'Cyclone', 'ঘূর্ণিঝড়')`);
     await db.execute(sql`insert into app_user (user_id, full_name, mobile_number, password_hash, role, status)
                          values ('0190a000-0000-7000-8000-0000000000b1', 'Existing Observer', '01900000099', 'x', 'OBSERVER', 'active')`);
-    expect(await schemaStatus(db)).toEqual({ upToDate: false, expected: '0007_sos_public', pending: ['0006_sos_emergency', '0007_sos_public'] });
+    expect(await schemaStatus(db)).toEqual({ upToDate: false, expected: '0008_sos_guest_media', pending: ['0006_sos_emergency', '0007_sos_public', '0008_sos_guest_media'] });
 
     await migrateFrom(MIGRATIONS_DIR);
     expect((await schemaStatus(db)).upToDate).toBe(true);
