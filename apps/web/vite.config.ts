@@ -2,7 +2,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-/** Preloads the two critical faces (Roboto Flex Latin, Baloo Da 2 Bengali) from the hashed build output. */
+/** Preloads the two critical faces (Space Grotesk Latin, Baloo Da 2 Bengali, the Bangla fallback until a licensed
+ * Ador Noirrit web font is bundled) from the hashed build output. latin-ext loads on demand via unicode-range. */
 function preloadFonts(): Plugin {
   return {
     name: 'relief-preload-fonts',
@@ -10,7 +11,7 @@ function preloadFonts(): Plugin {
       order: 'post',
       handler(html, ctx) {
         if (!ctx.bundle) return html;
-        const fonts = Object.keys(ctx.bundle).filter((f) => /(roboto-flex-latin-standard|baloo-da-2-bengali).*\.woff2$/.test(f));
+        const fonts = Object.keys(ctx.bundle).filter((f) => /(space-grotesk-latin-wght|baloo-da-2-bengali).*\.woff2$/.test(f));
         return {
           html,
           tags: fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' }, injectTo: 'head' as const })),

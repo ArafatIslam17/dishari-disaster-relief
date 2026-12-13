@@ -62,7 +62,23 @@ Drawn as 12 px SVG in `currentColor` (`StatusMark` in `ui/kit.tsx`), always next
 | Conflict | two triangles meeting | conflict queue, status tags |
 | Possible duplicate / linked | two overlapping rings | duplicate queue, similar households |
 
-## Typography
+## Dishari brand overhaul (2026-12-14)
+
+This section overrides anything older above or below that conflicts with it. Tokens: `apps/web/src/styles/tokens.css`.
+
+**Palette (exact).** Command Navy `#1B3B6F` (`--navy`, primary actions, brand) · Beacon Gold `#F59E0B` (`--gold`, one accent per screen, never small text on white: 2.15:1) · Sky Signal `#8FB2E8` light / `#93B4E8` dark (`--sky`, `--sky-dark`; in dark mode `--teal` and `--link` resolve to Sky Signal Dark) · Crisp Daylight `#F9FAFC` (`--daylight`) · Radar Slate `#0D1117` (`--radar`). Semantic colours are kept for state, never for decoration: Success `#059669` (`--success`), Offline/Queue `#EA580C` (`--offline`), Critical/SOS `#E11D48` (`--critical`). These exact values are used for marks, dots, slices and fills. Text uses a `-text` step that passes 4.5:1 (`#047857`, `#C2410C`, `#BE123C`), because the brand values themselves are only 3.6–4.7:1 on white. `--served`, `--pending` and `--unserved` resolve to these steps. The select's selected row is a Command Navy tint (`--teal-tint`), not `#F5F3FF`: lavender is not in this palette. The ambient mesh background, gold glows, gradient buttons and gradient chart bars are gone. Frosted glass remains only on the sticky bars, where content scrolls beneath it.
+
+**Type.** English: **Space Grotesk** (`@fontsource-variable/space-grotesk` 5.3.1, SIL OFL 1.1, variable 300–700, latin and latin-ext WOFF2, `font-display: swap`; the latin file is preloaded). Bangla: **Ador Noirrit** is the chosen face, but it is proprietary (© Lipighor Font Foundry, "All Rights Reserved", EULA at lipighor.com/EULA.html), and no licensed web-font file exists in this repo. `tokens.css` declares it with `local()` sources only, so it renders on devices that have it installed. Everywhere else Bangla falls back to **Baloo Da 2** (OFL, bundled and preloaded). To ship Ador Noirrit for every visitor: obtain a web-embedding licence from Lipighor, convert the file to WOFF2, put it in `apps/web/src/assets/fonts/`, add a `url()` source after the `local()` ones, and extend the regex in `vite.config.ts` `preloadFonts()`. Stacks: `--font-ui` = Space Grotesk → Ador Noirrit → Baloo Da 2 → system. `--font-bn` leads with the Bangla faces. `unicode-range` routes each glyph to its script's face, so mixed EN/বাংলা strings render correctly. Weights 400/500/600/700 (`--w-body`, `--w-medium`, `--w-strong`, `--w-head`). The Roboto Flex `opsz` and `font-stretch` settings were removed, because Space Grotesk has neither axis.
+
+**Radius, by role.** `--r-xs` 6 (code) · `--r-sm` 8 (badges, rows inside menus) · `--r-control` 12 (buttons, inputs, selects, icon tiles) · `--r-menu` 14 (dropdowns, popovers) · `--r-card` 16 (cards, panels, tables) · `--r-dialog` 20 (dialogs, sheets, floating bottom bar) · `--r-pill` (chips, counts, toggles). `--r-1`, `--r-2` and `--r-card-sm` are legacy aliases onto this scale. No component sets its own radius value.
+
+**Depth.** `--shadow-card` is three low, stacked layers at 3–6% alpha. `--shadow-float` (menus, dialogs, toasts) is one step up. Buttons have no shadow.
+
+**Motion.** Hover, press and colour 150 ms (`--dur-1`) · menus and dropdowns 200 ms (`--dur-2`) · dialogs and toasts 260 ms (`--dur-3`) · exits 180 ms (`--dur-exit`) · sheets 320 ms · page and section entrance 320 ms with a 12 px rise · charts 560 ms. Stagger is 50 ms, capped at the fourth block (bars at the sixth). Order: header, then KPI cards, then charts, then tables. KPI cards arrive whole, with no per-label delays. The blur "focus-in" on headings was removed. Easing `--ease-out` `cubic-bezier(0.32, 0.72, 0, 1)` is for entering and leaving, `--ease-move` for on-screen movement. Press is `scale(0.97)`. Hover effects only apply under `(hover: hover) and (pointer: fine)`. `prefers-reduced-motion: reduce` removes all of it (motion.css).
+
+**Layers.** Adds `--z-popover` 75 (selects and the profile menu, above dialogs).
+
+## Typography (pre-overhaul, superseded by the section above)
 
 - **Latin and UI: Roboto Flex Variable** (`@fontsource-variable/roboto-flex` 5.3.0, the "standard" axes wght 100–1000, wdth 25–151, opsz 8–144, Latin subset only, 250 KB woff2).
 - **Bangla: Baloo Da 2 Variable** (`@fontsource-variable/baloo-da-2` 5.3.0, wght 400–800, Bengali subset only, 90 KB woff2). The stack `'Roboto Flex Variable', 'Baloo Da 2 Variable', system-ui` sends Bengali code points to Baloo Da 2 by `unicode-range`, so no Bangla glyph falls back to a system font.
@@ -72,7 +88,7 @@ Drawn as 12 px SVG in `currentColor` (`StatusMark` in `ui/kit.tsx`), always next
 - **Bangla:** line height 1.72 (headings 1.35), tracking 0, headings at 600; chip and table-header sizes go up one step so conjuncts stay legible.
 - **Data:** tables at `font-stretch: 92%` (condensed), tabular numerals, right-aligned figures. **Summary figures:** weight 300 at `opsz` 72, tabular. **Short codes:** wide axis (112%), weight 560, tracking 0.06 em, no monospace costume.
 
-## Space, shape, depth, motion, layers
+## Space, shape, depth, motion, layers (spacing and targets still current; radius, depth and motion superseded above)
 
 - Space: 4 px base: `--s1` 4 · `--s2` 8 · `--s3` 12 · `--s4` 16 · `--s5` 24 · `--s6` 32 · `--s7` 48 · `--s8` 64.
 - Radius: `--r-1` 2 px (controls, tiles, chips), `--r-2` 4 px (dialogs, toasts); pills only for count badges.

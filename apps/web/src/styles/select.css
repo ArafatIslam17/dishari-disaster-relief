@@ -1,33 +1,17 @@
 /* Dishari · Select (ui/select.tsx): one dropdown for every form, filter, switcher and table cell.
- * Closed: clean surface, 1px subtle border, 14px radius, chevron. Open: a floating elevated menu
- * with a lavender active row (#F5F3FF) and a slim indigo scrollbar thumb (#6366F1). */
+ * Closed: the input family (surface, 1px control border, 12 px radius) plus a chevron, so a select and a
+ * text field side by side read as one set. Open: a 14 px popover one elevation up; the active row is a
+ * Command Navy tint (the brief's #F5F3FF lavender is not in the Dishari palette, so the same neutral
+ * selection role is played by the navy tint used everywhere else). */
 :root {
-  --select-line: var(--line);
-  --select-line-hover: color-mix(in oklch, var(--line-strong) 55%, var(--line));
-  --select-accent: #6366f1;
-  --select-ring: color-mix(in oklch, #6366f1 22%, transparent);
-  --select-active: #f5f3ff;
-  --select-active-ink: #3730a3;
-  --select-thumb: #6366f1;
-  --select-pop-shadow: 0 18px 40px -12px oklch(0.176 0.014 258.4 / 0.22), 0 4px 12px -4px oklch(0.176 0.014 258.4 / 0.1);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --select-accent: #a5b4fc;
-    --select-ring: color-mix(in oklch, #a5b4fc 28%, transparent);
-    --select-active: oklch(0.32 0.06 280);
-    --select-active-ink: #e0e7ff;
-    --select-thumb: #818cf8;
-    --select-pop-shadow: 0 18px 40px -12px oklch(0 0 0 / 0.65), 0 4px 12px -4px oklch(0 0 0 / 0.45);
-  }
-}
-:root[data-theme='dark'] {
-  --select-accent: #a5b4fc;
-  --select-ring: color-mix(in oklch, #a5b4fc 28%, transparent);
-  --select-active: oklch(0.32 0.06 280);
-  --select-active-ink: #e0e7ff;
-  --select-thumb: #818cf8;
-  --select-pop-shadow: 0 18px 40px -12px oklch(0 0 0 / 0.65), 0 4px 12px -4px oklch(0 0 0 / 0.45);
+  --select-line: var(--control-line);
+  --select-line-hover: var(--control-line-hover);
+  --select-accent: var(--teal);
+  --select-ring: var(--sky-tint);
+  --select-active: var(--teal-tint);
+  --select-active-ink: var(--teal-strong);
+  --select-thumb: color-mix(in oklch, var(--teal) 45%, transparent);
+  --select-pop-shadow: var(--shadow-float);
 }
 
 .select {
@@ -43,7 +27,7 @@
   min-height: var(--target);
   padding: 10px 14px 10px 16px;
   border: 1px solid var(--select-line);
-  border-radius: var(--r-2);
+  border-radius: var(--r-control);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -115,27 +99,27 @@
 .select-compact .select-trigger {
   min-height: 36px;
   padding: 6px 10px 6px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   font-size: var(--t-sm);
 }
 
 /* the floating list (portalled; positioned by ui/select.tsx) */
 .select-pop {
   position: fixed;
-  z-index: 75;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   min-width: 200px;
   overflow: hidden;
   border: 1px solid var(--card-line);
-  border-radius: var(--r-2);
+  border-radius: var(--r-menu);
   background: var(--surface);
   box-shadow: var(--select-pop-shadow);
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: var(--t-base);
   transform-origin: top center;
-  animation: select-in var(--dur-2) var(--ease) both;
+  animation: select-in var(--dur-2) var(--ease-out) both;
 }
 .select-pop[data-above] {
   transform-origin: bottom center;
@@ -209,7 +193,7 @@
   gap: var(--s2);
   min-height: 40px;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   user-select: none;
   transition:
@@ -258,7 +242,7 @@
 /* The organisation search on registration (pages/public.tsx) shares the list's look. */
 .combo-list {
   border-color: var(--card-line);
-  border-radius: var(--r-2);
+  border-radius: var(--r-menu);
   box-shadow: var(--select-pop-shadow);
   scrollbar-width: thin;
   scrollbar-color: var(--select-thumb) transparent;

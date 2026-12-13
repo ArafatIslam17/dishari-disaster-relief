@@ -1,14 +1,12 @@
 /* Dishari (দিশারী) design layer — docs/stitch-design/.
  * Loaded after app.css (main.tsx): keeps every structural rule and test hook, restyles surfaces to the
  * Dishari Relief Field System (Command Navy, Beacon Gold, Sky Signal, Crisp Daylight, Radar Slate):
- * ambient mesh canvas, elevated 18–24 px cards, pill controls, glowing navy CTAs, frosted bars. */
+ * a calm daylight canvas, 16 px cards, 12 px controls, flat navy actions and one gold accent per screen.
+ * Radii, depth, type and motion come from tokens.css; nothing here sets its own scale. */
 
 /* ---------- canvas and type ---------- */
 body {
   background-color: var(--paper);
-  background-image: var(--mesh);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
 }
 h1 {
   color: var(--teal-strong);
@@ -36,7 +34,7 @@ td.num,
   margin: var(--s5) var(--s1) var(--s2);
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--track-caps);
   text-transform: uppercase;
   color: var(--ink-3);
 }
@@ -55,7 +53,7 @@ td.num,
 }
 .brand-mark {
   flex: none;
-  border-radius: 12px;
+  border-radius: var(--r-control);
   box-shadow: 0 6px 16px -6px oklch(0.273 0.097 256.9 / 0.55);
 }
 .brand-text {
@@ -65,7 +63,7 @@ td.num,
 }
 .brand-word {
   font-size: 1.2rem;
-  font-weight: 750;
+  font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--teal-strong);
   white-space: nowrap;
@@ -98,46 +96,46 @@ td.num,
   text-decoration: none;
 }
 
-/* ---------- buttons: pills, glowing navy primary ---------- */
+/* ---------- buttons: one family with inputs (12 px), flat fills, colour-only hover ---------- */
 .btn {
-  border-radius: var(--r-pill);
+  border-radius: var(--r-control);
   padding-inline: var(--s5);
+  font-weight: var(--w-strong);
   transition:
-    background-color var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease),
-    box-shadow var(--dur-2) var(--ease),
-    transform var(--dur-1) var(--ease);
+    background-color var(--dur-1) ease,
+    border-color var(--dur-1) ease,
+    color var(--dur-1) ease,
+    transform var(--dur-1) var(--ease-out);
 }
 .btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .btn-primary {
   background: var(--teal);
-  background-image: linear-gradient(180deg, color-mix(in oklch, var(--teal) 82%, white), var(--teal));
-  box-shadow: var(--shadow-cta);
-}
-.btn-primary:hover {
-  background: var(--teal-strong);
-  box-shadow: 0 10px 28px -6px oklch(0.358 0.098 259.7 / 0.45);
+  box-shadow: none;
 }
 .btn-signal {
-  box-shadow: var(--shadow-glow);
+  box-shadow: none;
 }
 .btn-secondary,
 .btn-quiet {
-  background: var(--sky-wash);
+  background: var(--surface);
   color: var(--teal-strong);
-  border: 1.5px solid color-mix(in oklch, var(--teal) 22%, transparent);
+  border: 1px solid color-mix(in oklch, var(--teal) 28%, transparent);
 }
-.btn-secondary:hover,
-.btn-quiet:hover {
-  background: var(--sky-tint);
-  color: var(--teal-strong);
-  border-color: color-mix(in oklch, var(--teal) 40%, transparent);
-}
-.btn-ghost:hover {
-  background: var(--sky-wash);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover {
+    background: var(--teal-strong);
+  }
+  .btn-secondary:hover,
+  .btn-quiet:hover {
+    background: var(--sky-wash);
+    color: var(--teal-strong);
+    border-color: color-mix(in oklch, var(--teal) 45%, transparent);
+  }
+  .btn-ghost:hover {
+    background: var(--sky-wash);
+  }
 }
 .btn:disabled {
   box-shadow: none;
@@ -145,7 +143,7 @@ td.num,
   background-image: none;
 }
 .btn-lg {
-  --btn-h: 56px;
+  --btn-h: 52px;
 }
 .btn-sm {
   padding-inline: var(--s4);
@@ -162,24 +160,24 @@ td.num,
 input,
 select,
 textarea {
-  background-color: var(--surface-2);
-  border: 1.5px solid color-mix(in oklch, var(--teal) 16%, transparent);
-  border-radius: var(--r-2);
+  background-color: var(--surface);
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-control);
   min-height: var(--target-field);
   padding-inline: var(--s4);
 }
 input:hover,
 select:hover,
 textarea:hover {
-  background-color: var(--surface-2);
-  border-color: color-mix(in oklch, var(--teal) 32%, transparent);
+  background-color: var(--surface);
+  border-color: var(--control-line-hover);
 }
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
   border-color: var(--teal);
   background-color: var(--surface);
-  box-shadow: 0 0 0 4px var(--sky-tint);
+  box-shadow: 0 0 0 3px var(--sky-tint);
 }
 select {
   padding-right: 40px;
@@ -190,7 +188,7 @@ select {
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--unserved) 18%, transparent);
 }
 input[type='file'] {
-  border-radius: var(--r-2);
+  border-radius: var(--r-control);
 }
 input[type='checkbox'],
 input[type='radio'] {
@@ -294,14 +292,14 @@ a.list-row:hover {
   background: var(--sky-wash);
 }
 dialog {
-  border-radius: 24px;
+  border-radius: var(--r-dialog);
   border-color: var(--card-line);
 }
 .toast {
-  border-radius: 18px;
+  border-radius: var(--r-card);
 }
 code {
-  border-radius: 6px;
+  border-radius: var(--r-xs);
 }
 
 /* notices: rounded, soft tints */
@@ -322,15 +320,20 @@ code {
   white-space: nowrap;
   flex: none;
 }
+/* A tag that is a value in a description list can carry a sentence ("The browser may clear it…"):
+   there it may wrap inside its card instead of pushing a 360 px screen sideways. */
+dd > :is(.chip, .tag) {
+  max-width: 100%;
+  white-space: normal;
+  border-radius: var(--r-control);
+}
 .chip-no_records {
   border-style: dashed;
 }
 .badge-count {
   white-space: nowrap;
 }
-.badge-count:not(.badge-quiet) {
-  box-shadow: 0 0 10px -2px oklch(0.769 0.165 70.1 / 0.6);
-}
+
 
 /* segmented filters become filter chips */
 .segmented {
@@ -355,7 +358,6 @@ code {
 .segmented button[aria-pressed='true'] {
   background: var(--teal);
   color: var(--on-teal);
-  box-shadow: var(--shadow-cta);
 }
 
 /* language switch: EN | বাংলা pill */
@@ -391,7 +393,6 @@ code {
 .lang-switch button[aria-pressed='true'] {
   background: var(--teal);
   color: var(--on-teal);
-  box-shadow: 0 4px 12px -4px oklch(0.358 0.098 259.7 / 0.5);
 }
 .lang-switch-sm button,
 .lang-switch-sm button + button {
@@ -472,7 +473,7 @@ td .chip,
 .menu-icon {
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-control);
 }
 .menu-icon svg,
 .kpi-icon svg,
@@ -532,7 +533,7 @@ td .chip,
   min-width: 0;
   flex: 1 1 auto;
   display: flex;
-  border-radius: 14px;
+  border-radius: var(--r-control);
 }
 .status-actions {
   gap: var(--s1);
@@ -597,7 +598,6 @@ td .chip,
   color: var(--pending);
   border-color: color-mix(in oklch, var(--marigold) 55%, transparent);
   --mark-knock: var(--marigold-tint);
-  box-shadow: 0 0 14px -4px oklch(0.769 0.165 70.1 / 0.55);
 }
 .sync-chip[data-state='pending']:hover,
 .sync-chip[data-state='running']:hover,
@@ -650,7 +650,7 @@ td .chip,
   gap: 2px;
   padding: 6px;
   border: 1px solid var(--card-line);
-  border-radius: 28px;
+  border-radius: var(--r-dialog);
   background: var(--frost);
   -webkit-backdrop-filter: saturate(1.6) blur(18px);
   backdrop-filter: saturate(1.6) blur(18px);
@@ -659,7 +659,7 @@ td .chip,
 @media (min-width: 48rem) {
   .bottom-bar {
     inset-inline: calc((100% - 38rem) / 2);
-    border-radius: 28px;
+    border-radius: var(--r-dialog);
     border-inline: 1px solid var(--card-line);
   }
 }
@@ -668,7 +668,7 @@ td .chip,
   min-height: 60px;
   gap: 3px;
   padding: 4px 2px;
-  border-radius: 22px;
+  border-radius: var(--r-menu);
   color: var(--ink-2);
   font-size: 0.72rem;
   font-weight: 600;
@@ -776,29 +776,27 @@ td .chip,
   gap: var(--s3);
   min-height: 92px;
   padding: var(--s4);
-  border-radius: 22px;
-  background:
-    radial-gradient(120% 140% at 100% 0%, oklch(0.758 0.087 258.9 / 0.28), transparent 55%),
-    linear-gradient(135deg, var(--navy-bright), var(--navy-deep));
+  border-radius: var(--r-card);
+  background: var(--navy);
   color: oklch(0.99 0.004 260);
-  box-shadow: var(--shadow-cta);
+  box-shadow: none;
+  transition: background-color var(--dur-1) ease;
 }
-.hoist:hover {
-  background:
-    radial-gradient(120% 140% at 100% 0%, oklch(0.758 0.087 258.9 / 0.38), transparent 55%),
-    linear-gradient(135deg, var(--navy-bright), var(--navy-deep));
-  color: oklch(0.99 0.004 260);
+@media (hover: hover) and (pointer: fine) {
+  .hoist:hover {
+    background: var(--navy-bright);
+    color: oklch(0.99 0.004 260);
+  }
 }
 .hoist:active {
-  transform: scale(0.99);
+  background: var(--navy-deep);
 }
 .hoist-icon {
   width: 52px;
   height: 52px;
-  border-radius: 16px;
-  background: linear-gradient(160deg, oklch(0.82 0.15 76), var(--gold));
+  border-radius: var(--r-control);
+  background: var(--gold);
   color: var(--radar);
-  box-shadow: 0 0 18px -2px oklch(0.769 0.165 70.1 / 0.6);
 }
 .hoist-text {
   font-size: var(--t-md);
@@ -910,12 +908,11 @@ td .chip,
 .item-row[data-active='true'] .stepper .btn:last-child {
   background: var(--teal);
   color: var(--on-teal);
-  box-shadow: var(--shadow-cta);
 }
 .item-icon {
   width: 48px;
   height: 48px;
-  border-radius: 16px;
+  border-radius: var(--r-control);
   background: var(--surface-2);
   color: var(--ink-2);
   border: 1px solid var(--line);
@@ -998,7 +995,7 @@ td .chip,
 .dash-nav nav a {
   min-height: 44px;
   padding: 8px var(--s3);
-  border-radius: 14px;
+  border-radius: var(--r-control);
   color: var(--ink-2);
   font-weight: 550;
 }
@@ -1017,7 +1014,6 @@ td .chip,
   background: var(--teal);
   color: var(--on-teal);
   font-weight: 700;
-  box-shadow: 0 8px 18px -8px oklch(0.358 0.098 259.7 / 0.6);
 }
 .dash-nav nav a[aria-current='page'] svg {
   color: var(--on-teal);
@@ -1025,9 +1021,6 @@ td .chip,
 }
 .dash-nav nav a[aria-current='page']::before {
   content: none;
-}
-.nav-count {
-  box-shadow: 0 0 8px -2px oklch(0.769 0.165 70.1 / 0.55);
 }
 .nav-foot {
   gap: 3px;
@@ -1039,7 +1032,7 @@ td .chip,
   margin: 0 0 var(--s2);
   padding: var(--s3);
   border: 1px solid var(--card-line);
-  border-radius: 18px;
+  border-radius: var(--r-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -1187,7 +1180,7 @@ td .chip,
   min-width: 0;
   padding: var(--s5);
   border: 1px solid var(--card-line);
-  border-radius: 24px;
+  border-radius: var(--r-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -1225,7 +1218,7 @@ td .chip,
 .kpi-figure {
   margin: var(--s3) 0;
   font-size: clamp(1.9rem, 1.5rem + 1.4vw, 2.6rem);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
   color: var(--teal-strong);
@@ -1300,7 +1293,7 @@ td .chip,
   min-width: 0;
   padding: var(--s5);
   margin-bottom: var(--s4);
-  border-radius: 24px;
+  border-radius: var(--r-card);
 }
 .dash-col > .card {
   margin: 0;
@@ -1396,10 +1389,10 @@ td .chip,
   border-radius: 3px;
 }
 .key-a {
-  background: var(--sky);
+  background: var(--chart-base);
 }
 .key-b {
-  background: var(--teal);
+  background: var(--chart-done);
 }
 
 /* paired bars */
@@ -1465,15 +1458,14 @@ td .chip,
 .bar {
   width: min(24px, 40%);
   min-height: 2px;
-  border-radius: 8px 8px 3px 3px;
+  border-radius: var(--r-xs) var(--r-xs) 2px 2px;
   transition: height var(--dur-3) var(--ease);
 }
 .bar-a {
-  background: linear-gradient(180deg, var(--sky), color-mix(in oklch, var(--sky) 55%, var(--surface)));
+  background: var(--chart-base);
 }
 .bar-b {
-  background: linear-gradient(180deg, color-mix(in oklch, var(--teal) 80%, white), var(--teal));
-  box-shadow: 0 6px 14px -6px oklch(0.358 0.098 259.7 / 0.55);
+  background: var(--chart-done);
 }
 .bars-label {
   padding-top: 8px;
@@ -1518,7 +1510,7 @@ td .chip,
 .donut-track {
   stroke: var(--surface-2);
 }
-.donut figcaption {
+.donut .donut-caption {
   position: absolute;
   inset: 0;
   display: grid;
@@ -1526,25 +1518,25 @@ td .chip,
   text-align: center;
   line-height: 1.15;
 }
-.donut figcaption strong {
+.donut .donut-caption strong {
   font-size: 1.6rem;
-  font-weight: 750;
+  font-weight: 700;
   color: var(--teal-strong);
   font-variant-numeric: tabular-nums;
 }
-.donut figcaption span {
+.donut .donut-caption span {
   font-size: var(--t-xs);
   font-weight: 600;
   color: var(--ink-2);
 }
 .donut-slice.slice-fully_served {
-  stroke: var(--teal);
+  stroke: var(--chart-done);
 }
 .donut-slice.slice-partly_served {
-  stroke: var(--sky);
+  stroke: var(--chart-base);
 }
 .donut-slice.slice-not_served {
-  stroke: var(--gold);
+  stroke: var(--critical);
 }
 .donut-slice.slice-no_records {
   stroke: color-mix(in oklch, var(--line-strong) 45%, var(--surface));
@@ -1556,13 +1548,13 @@ td .chip,
   border-radius: 50%;
 }
 .key-dot.slice-fully_served {
-  background: var(--teal);
+  background: var(--chart-done);
 }
 .key-dot.slice-partly_served {
-  background: var(--sky);
+  background: var(--chart-base);
 }
 .key-dot.slice-not_served {
-  background: var(--gold);
+  background: var(--critical);
 }
 .key-dot.slice-no_records {
   background: color-mix(in oklch, var(--line-strong) 45%, var(--surface));
@@ -1596,7 +1588,7 @@ td .chip,
   gap: var(--s3);
   padding: var(--s3);
   border: 1px solid var(--card-line);
-  border-radius: 18px;
+  border-radius: var(--r-control);
   background: var(--surface-2);
   color: var(--ink);
   text-decoration: none;
@@ -1636,7 +1628,7 @@ a.queue-item:hover {
   overflow-wrap: anywhere;
 }
 .queue-count {
-  font-weight: 750;
+  font-weight: 700;
   color: var(--teal-strong);
 }
 .queue-cta {
@@ -1648,18 +1640,14 @@ a.queue-item:hover {
   font-weight: 700;
   white-space: nowrap;
 }
-.queue-cta.is-urgent {
-  background: var(--gold);
-  color: var(--radar);
-  box-shadow: var(--shadow-glow);
-}
+
 .queue-empty {
   display: flex;
   align-items: flex-start;
   gap: var(--s2);
   margin: 0;
   padding: var(--s3) var(--s4);
-  border-radius: 16px;
+  border-radius: var(--r-control);
   background: var(--served-bg);
   color: var(--served);
   font-size: var(--t-sm);
@@ -1692,13 +1680,13 @@ a.queue-item:hover {
 }
 .public-box h1 {
   color: var(--teal-strong);
-  font-weight: 750;
+  font-weight: 700;
 }
 .public-card,
 .public-box > form {
   padding: var(--s5);
   margin-bottom: var(--s4);
-  border-radius: 24px;
+  border-radius: var(--r-card);
 }
 @media (max-width: 26rem) {
   .public-card,
@@ -1728,7 +1716,7 @@ a.queue-item:hover {
   margin-top: var(--s4);
   padding: var(--s3) var(--s4);
   border: 1px solid var(--card-line);
-  border-radius: 18px;
+  border-radius: var(--r-control);
   background: var(--surface-2);
   font-size: var(--t-sm);
   color: var(--ink-2);
@@ -1736,7 +1724,7 @@ a.queue-item:hover {
 .soft-note .menu-icon {
   width: 36px;
   height: 36px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
 }
 .onboard .eyebrow {
   margin: 0 0 var(--s3);
@@ -1747,7 +1735,7 @@ a.queue-item:hover {
   gap: var(--s4);
   padding: var(--s3) var(--s4);
   border: 1px solid var(--card-line);
-  border-radius: 20px;
+  border-radius: var(--r-control);
   background: var(--surface-2);
   color: var(--ink);
   text-decoration: none;
@@ -1795,8 +1783,7 @@ a.queue-item:hover {
 @media (min-width: 60rem) {
   .public-aside {
     background:
-      radial-gradient(70% 60% at 0% 0%, oklch(0.758 0.087 258.9 / 0.28), transparent 60%),
-      radial-gradient(60% 50% at 100% 100%, oklch(0.769 0.165 70.1 / 0.14), transparent 60%),
+      radial-gradient(70% 60% at 0% 0%, oklch(0.758 0.087 258.9 / 0.22), transparent 60%),
       linear-gradient(160deg, var(--navy-bright), var(--navy-deep));
     color: oklch(0.99 0.004 260);
   }
@@ -1878,7 +1865,7 @@ p.brand {
 .donate-hero h1 {
   margin: 0 0 var(--s2);
   color: var(--teal-strong);
-  font-weight: 750;
+  font-weight: 700;
 }
 .donate-hero .lead {
   margin: 0;
@@ -1941,7 +1928,7 @@ p.brand {
   color: var(--teal-strong);
   font: inherit;
   font-size: 1.05rem;
-  font-weight: 750;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
@@ -1958,7 +1945,6 @@ p.brand {
   border-color: var(--marigold-strong);
   background: var(--marigold);
   color: var(--on-marigold);
-  box-shadow: var(--shadow-glow);
 }
 .amount-pill:active {
   transform: scale(0.97);
@@ -1974,7 +1960,7 @@ p.brand {
   margin-bottom: var(--s2);
   padding: var(--s3) var(--s4);
   border: 1px solid var(--card-line);
-  border-radius: 18px;
+  border-radius: var(--r-control);
   background: var(--surface-2);
 }
 .anon-toggle input[role="switch"] {
@@ -2028,7 +2014,7 @@ p.brand {
   gap: var(--s3);
   margin: var(--s4) 0 var(--s3);
   padding: var(--s3) var(--s4);
-  border-radius: 18px;
+  border-radius: var(--r-control);
   background: var(--teal-tint);
   color: var(--ink-2);
   font-weight: 600;
@@ -2036,7 +2022,7 @@ p.brand {
 .donate-total strong {
   color: var(--teal-strong);
   font-size: 1.5rem;
-  font-weight: 750;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .donate-form .btn-donate {
@@ -2056,7 +2042,6 @@ p.brand {
 .fund-hero {
   border: 0;
   background:
-    radial-gradient(80% 80% at 100% 0%, oklch(0.769 0.165 70.1 / 0.22), transparent 60%),
     linear-gradient(160deg, var(--navy-bright), var(--navy-deep));
   color: oklch(0.99 0.004 260);
 }
@@ -2073,7 +2058,7 @@ p.brand {
 .fund-figure {
   margin: 0;
   font-size: clamp(2rem, 1.6rem + 1.6vw, 2.8rem);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
   color: var(--teal-strong);
@@ -2117,7 +2102,7 @@ p.brand {
   background: var(--teal-tint);
   color: var(--teal-strong);
   font-size: 0.8rem;
-  font-weight: 750;
+  font-weight: 700;
 }
 .donor-avatar.is-anon {
   background: var(--surface-3);
@@ -2151,7 +2136,7 @@ p.brand {
   margin-bottom: var(--s4);
   padding: var(--s4);
   border: 1px solid color-mix(in oklch, var(--marigold) 45%, transparent);
-  border-radius: 24px;
+  border-radius: var(--r-card);
   background: linear-gradient(120deg, var(--marigold-tint), var(--surface));
   color: var(--ink);
   text-decoration: none;
@@ -2167,7 +2152,7 @@ p.brand {
   flex: 1;
   min-width: 0;
   color: var(--teal-strong);
-  font-weight: 750;
+  font-weight: 700;
 }
 .donate-banner .menu-sub {
   color: var(--ink-2);
@@ -2179,10 +2164,9 @@ p.brand {
   flex: none;
   width: 48px;
   height: 48px;
-  border-radius: 16px;
+  border-radius: var(--r-control);
   background: var(--marigold);
   color: var(--on-marigold);
-  box-shadow: var(--shadow-glow);
 }
 .donate-banner .chev {
   flex: none;
@@ -2243,7 +2227,7 @@ p.brand {
   flex: none;
   width: 60px;
   height: 60px;
-  border-radius: 20px;
+  border-radius: var(--r-control);
 }
 .receipt-icon.is-ok {
   background: var(--served-bg);
@@ -2280,11 +2264,11 @@ p.brand {
 .receipt-amount {
   margin: var(--s5) 0 var(--s4);
   padding: var(--s4);
-  border-radius: 20px;
+  border-radius: var(--r-control);
   background: var(--teal-tint);
   color: var(--teal-strong);
   font-size: clamp(2rem, 1.6rem + 1.6vw, 2.8rem);
-  font-weight: 750;
+  font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -2378,7 +2362,7 @@ p.brand {
   color: oklch(1 0 0);
   font: inherit;
   font-size: 0.8rem;
-  font-weight: 750;
+  font-weight: 700;
   cursor: pointer;
   box-shadow:
     0 0 0 2px var(--surface),
@@ -2393,11 +2377,11 @@ p.brand {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  z-index: 60;
+  z-index: var(--z-popover);
   width: min(18rem, calc(100vw - 32px));
   padding: var(--s2);
   border: 1px solid var(--card-line);
-  border-radius: 20px;
+  border-radius: var(--r-menu);
   background: var(--surface);
   box-shadow: 0 24px 48px -16px oklch(0.2 0.05 258 / 0.35);
 }
@@ -2418,7 +2402,7 @@ p.brand {
   border-radius: 50%;
   background: var(--teal-tint);
   color: var(--teal-strong);
-  font-weight: 750;
+  font-weight: 700;
 }
 .profile-id {
   min-width: 0;
@@ -2447,7 +2431,7 @@ p.brand {
   min-height: 46px;
   padding: 0 var(--s3);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   background: none;
   color: var(--ink);
   font: inherit;
@@ -2489,7 +2473,7 @@ p.brand {
 .pin-key {
   height: 56px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-control);
   background: var(--surface);
   box-shadow:
     inset 0 0 0 1px var(--card-line),
@@ -2563,7 +2547,7 @@ p.brand {
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--r-control);
   background: oklch(1 0 0 / 0.1);
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.14);
   color: var(--gold);
@@ -3000,7 +2984,7 @@ body {
   /* KPI cards in the 2-column grid */
   .kpi {
     padding: 14px;
-    border-radius: 20px;
+    border-radius: var(--r-card);
   }
   .kpi-icon {
     width: 34px;
@@ -3022,7 +3006,7 @@ body {
   :lang(bn) .kpi-foot {
     align-items: flex-start;
     padding: 4px 8px;
-    border-radius: 10px;
+    border-radius: var(--r-sm);
     font-size: 0.68rem;
     text-wrap: balance;
   }
@@ -3058,40 +3042,23 @@ body {
  * Amber/gold, a restrained glow, a 1px lift on hover, pressed, focus, disabled and loading states.
  * Used by the checkout submit, the sidebar "Donate now" item and the field app's Donate tab. */
 .btn.btn-donate {
-  --donate-top: oklch(0.83 0.15 78);
-  --donate-bottom: var(--marigold);
-  --donate-glow: oklch(0.769 0.165 70.1 / 0.38);
-  position: relative;
-  isolation: isolate;
   border: 1px solid oklch(0.7 0.15 66 / 0.55);
-  background: linear-gradient(180deg, var(--donate-top), var(--donate-bottom));
+  background: var(--marigold);
   color: var(--on-marigold);
-  font-weight: 750;
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.45),
-    0 1px 2px oklch(0.4 0.1 60 / 0.2),
-    0 8px 22px -10px var(--donate-glow);
+  font-weight: 700;
+  box-shadow: none;
   transition:
-    transform var(--dur-1) var(--ease),
-    box-shadow var(--dur-2) var(--ease),
-    filter var(--dur-1) var(--ease-state);
+    background-color var(--dur-1) ease,
+    transform var(--dur-1) var(--ease-out);
 }
-.btn.btn-donate:hover:not(:disabled) {
-  color: var(--on-marigold);
-  background: linear-gradient(180deg, var(--donate-top), var(--donate-bottom));
-  filter: saturate(1.06) brightness(1.02);
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.5),
-    0 2px 4px oklch(0.4 0.1 60 / 0.18),
-    0 14px 30px -12px var(--donate-glow);
+@media (hover: hover) and (pointer: fine) {
+  .btn.btn-donate:hover:not(:disabled) {
+    color: var(--on-marigold);
+    background: var(--marigold-strong);
+  }
 }
 .btn.btn-donate:active:not(:disabled) {
-  transform: translateY(0) scale(0.99);
-  filter: brightness(0.97);
-  box-shadow:
-    inset 0 2px 4px oklch(0.45 0.12 60 / 0.25),
-    0 4px 12px -8px var(--donate-glow);
+  transform: scale(0.97);
 }
 .btn-donate:focus-visible {
   outline: 3px solid color-mix(in oklch, var(--marigold) 55%, var(--ink));
@@ -3165,7 +3132,7 @@ body {
   width: 100%;
   min-height: 46px;
   padding: 10px 16px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-control);
   color: var(--on-marigold);
 }
 .dash-nav nav a.nav-donate svg {
@@ -3177,9 +3144,8 @@ body {
 
 /* Field app bottom bar: Donate is the last tab, marked with a gold pill. */
 .bottom-bar a.bar-donate .nav-pill {
-  background: linear-gradient(180deg, oklch(0.83 0.15 78), var(--marigold));
+  background: var(--marigold);
   color: var(--on-marigold);
-  box-shadow: 0 6px 16px -8px oklch(0.769 0.165 70.1 / 0.6);
 }
 .bottom-bar a.bar-donate:hover .nav-pill {
   filter: brightness(1.03);
@@ -3372,7 +3338,7 @@ th[aria-sort='descending'] .th-sort::after {
   margin: 0;
   color: var(--teal-strong);
   font-size: 1.6rem;
-  font-weight: 750;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .fin-available {
@@ -3467,7 +3433,7 @@ dialog.sheet-wide {
     max-width: 100vw;
     max-height: 92vh;
     margin: auto 0 0;
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--r-dialog) var(--r-dialog) 0 0;
   }
   .sheet-body {
     padding: var(--s4);
@@ -3508,7 +3474,7 @@ dialog.sheet-wide {
   margin-block: var(--s2) var(--s4);
   padding: var(--s4);
   border: 1px solid var(--card-line);
-  border-radius: 18px;
+  border-radius: var(--r-control);
   background: var(--surface-2);
 }
 .otp-head {
@@ -3525,7 +3491,7 @@ dialog.sheet-wide {
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
 }
 .otp-code input {
   max-width: 14rem;

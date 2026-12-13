@@ -245,9 +245,9 @@ export function FieldHome() {
       <h2 className="menu-group-title">{t('field.groupWork')}</h2>
       <ul className="menu-list">
         <MenuLink to="/field/search" icon={SearchIcon} tone="navy" label={t('field.actions.search')} sub={t('field.menuSub.search')} />
-        <MenuLink to="/field/anonymous" icon={HandHeart} tone="teal" label={t('field.actions.anonymous')} sub={t('field.menuSub.anonymous')} />
+        <MenuLink to="/field/anonymous" icon={HandHeart} tone="navy" label={t('field.actions.anonymous')} sub={t('field.menuSub.anonymous')} />
         <MenuLink to="/field/unserved" icon={ClipboardList} tone="gold" label={t('field.actions.unserved')} sub={t('field.menuSub.unserved')} />
-        <MenuLink to="/donate" icon={HandCoins} tone="rose" label={t('donate.nav')} sub={t('donate.navSub')} />
+        <MenuLink to="/donate" icon={HandCoins} tone="sky" label={t('donate.nav')} sub={t('donate.navSub')} />
       </ul>
       <h2 className="menu-group-title">{t('field.groupPhone')}</h2>
       <ul className="menu-list">
@@ -255,7 +255,7 @@ export function FieldHome() {
         <MenuLink
           to="/field/notifications"
           icon={Bell}
-          tone="rose"
+          tone="sky"
           label={t('field.actions.notifications')}
           sub={t('field.menuSub.notifications')}
           end={unreadNotices ? <span className="badge-count">{formatNumber(unreadNotices)}</span> : null}

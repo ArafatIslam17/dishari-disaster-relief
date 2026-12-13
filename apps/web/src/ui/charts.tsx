@@ -70,7 +70,7 @@ export function Donut({ slices, centre, centreSub, label }: { slices: DonutSlice
   const gap = shown.length > 1 ? 3 : 0;
   let offset = 0;
   return (
-    <figure className="donut" role="img" aria-label={label}>
+    <div className="donut" role="img" aria-label={label}>
       <svg viewBox="0 0 100 100" aria-hidden focusable="false">
         <circle className="donut-track" cx="50" cy="50" r={r} />
         {total > 0 &&
@@ -82,10 +82,10 @@ export function Donut({ slices, centre, centreSub, label }: { slices: DonutSlice
             return el;
           })}
       </svg>
-      <figcaption aria-hidden>
+      <span className="donut-caption" aria-hidden>
         <strong>{centre}</strong>
         <span>{centreSub}</span>
-      </figcaption>
-    </figure>
+      </span>
+    </div>
   );
 }

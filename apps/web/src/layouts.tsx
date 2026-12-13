@@ -147,10 +147,11 @@ function ProfileMenu({ pending }: { pending: number }) {
         className="profile-trigger"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={t('profile.open', { name })}
         onClick={() => setOpen((v) => !v)}
       >
-        {initials(name) || <UserRound size={18} aria-hidden />}
+        {/* Named by its content, not aria-label: the initials are decoration and the hidden text is the name (WCAG 2.5.3). */}
+        <span aria-hidden>{initials(name) || <UserRound size={18} />}</span>
+        <span className="visually-hidden">{t('profile.open', { name })}</span>
       </button>
       {panel.mounted && (
         <div id={panelId} className="profile-pop" data-state={open ? 'open' : 'closed'} inert={panel.closing || undefined}>

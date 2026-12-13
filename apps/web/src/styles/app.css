@@ -63,11 +63,9 @@ h4 {
 }
 h1 {
   font-size: var(--t-xl);
-  font-variation-settings: 'opsz' 40;
 }
 h2 {
   font-size: var(--t-lg);
-  font-variation-settings: 'opsz' 28;
 }
 h3 {
   font-size: var(--t-md);
@@ -102,7 +100,6 @@ b {
 }
 code {
   font-family: var(--font-ui);
-  font-stretch: 92%;
   font-weight: 500;
   font-size: 0.92em;
   background: var(--surface-2);
@@ -858,7 +855,6 @@ table {
   border-spacing: 0;
   width: 100%;
   font-variant-numeric: tabular-nums;
-  font-stretch: 92%;
 }
 th,
 td {
@@ -912,7 +908,6 @@ td .cell-sub {
   color: var(--ink-2);
   font-size: var(--t-xs);
   margin-top: 2px;
-  font-stretch: 100%;
 }
 .zero {
   color: var(--ink-3);
@@ -988,7 +983,6 @@ td .cell-sub {
     color: var(--ink-2);
     font-size: var(--t-sm);
     font-weight: 500;
-    font-stretch: 100%;
   }
   .stack-table td.stack-head {
     grid-template-columns: minmax(0, 1fr);
@@ -1040,7 +1034,6 @@ td .cell-sub {
   display: block;
   font-size: var(--t-figure);
   font-weight: 300;
-  font-variation-settings: 'opsz' 72;
   font-variant-numeric: tabular-nums;
   line-height: 1.05;
   letter-spacing: -0.02em;
@@ -1116,7 +1109,6 @@ td .cell-sub {
   border: 1px solid currentColor;
   font-size: var(--t-xs);
   font-weight: var(--w-strong);
-  font-stretch: 100%;
   letter-spacing: 0.01em;
   line-height: 1.3;
   white-space: nowrap;
@@ -1417,7 +1409,6 @@ dialog::backdrop {
 }
 .short-code {
   font-family: var(--font-ui);
-  font-stretch: 112%;
   font-weight: 560;
   font-size: clamp(1.9rem, 1.5rem + 2vw, 2.5rem);
   font-variant-numeric: tabular-nums;
@@ -1430,7 +1421,6 @@ dialog::backdrop {
 }
 .short-code-sm {
   font-family: var(--font-ui);
-  font-stretch: 108%;
   font-weight: 560;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.05em;
@@ -1936,7 +1926,6 @@ dialog::backdrop {
   gap: var(--s3);
   font-weight: 700;
   font-size: var(--t-md);
-  font-stretch: 96%;
   letter-spacing: -0.01em;
   line-height: 1.15;
   color: inherit;
@@ -2184,7 +2173,6 @@ dialog::backdrop {
 .public-box h1 {
   font-size: var(--t-2xl);
   margin-bottom: var(--s2);
-  font-variation-settings: 'opsz' 60;
 }
 .public-box .lead {
   margin: 0 0 var(--s5);
@@ -2234,7 +2222,6 @@ dialog::backdrop {
   color: var(--on-shell);
   font-size: clamp(1.6rem, 1.1rem + 1.4vw, 2.3rem);
   font-weight: 500;
-  font-variation-settings: 'opsz' 60;
   line-height: 1.15;
   letter-spacing: -0.02em;
   margin-bottom: var(--s4);
@@ -2326,7 +2313,6 @@ dialog::backdrop {
 .compare-value {
   font-size: var(--t-xl);
   font-weight: 500;
-  font-variation-settings: 'opsz' 36;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   margin: 0;

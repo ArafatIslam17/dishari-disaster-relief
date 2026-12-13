@@ -2,15 +2,35 @@
  * Colours are OKLCH. Every text and control pair is checked by `node apps/web/scripts/contrast.mjs`.
  * Theme: light by default; dark follows the system unless the user picked one (html[data-theme]). */
 
-/* ---------- fonts: self-hosted, subset to Latin (Roboto Flex) and Bengali (Baloo Da 2) ---------- */
+/* ---------- fonts ----------
+ * English: Space Grotesk (SIL OFL 1.1, @fontsource-variable/space-grotesk), self-hosted, variable 300–700.
+ * Bangla: Ador Noirrit (Lipighor, proprietary EULA). Its files are NOT in this repo: the face below only
+ * matches a copy installed on the device (local()). Until a licensed web font file is supplied and its
+ * EULA allows web embedding, Bangla falls back to Baloo Da 2 (SIL OFL 1.1). See docs/design-system.md.
+ * unicode-range keeps each script on its own face, so mixed EN/বাংলা text picks the right font per glyph. */
 @font-face {
-  font-family: 'Roboto Flex Variable';
-  font-style: oblique 0deg 10deg;
+  font-family: 'Space Grotesk Variable';
+  font-style: normal;
   font-display: swap;
-  font-weight: 100 1000;
-  font-stretch: 25% 151%;
-  src: url('../../node_modules/@fontsource-variable/roboto-flex/files/roboto-flex-latin-standard-normal.woff2') format('woff2-variations');
+  font-weight: 300 700;
+  src: url('../../node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Space Grotesk Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url('../../node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Ador Noirrit';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: local('Li Ador Noirrit'), local('Ador Noirrit'), local('LiAdorNoirrit'), local('LiAdorNoirrit-Regular');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
 }
 @font-face {
   font-family: 'Baloo Da 2 Variable';
@@ -32,6 +52,21 @@
   --sky: oklch(0.758 0.087 258.9); /* Sky Signal #8FB2E8 */
   --daylight: oklch(0.985 0.003 264.5); /* Crisp Daylight #F9FAFC */
   --radar: oklch(0.176 0.014 258.4); /* Radar Slate #0D1117 */
+  --sky-dark: oklch(0.765 0.083 259.3); /* Sky Signal (dark) #93B4E8 */
+
+  /* two-series charts (registered vs served, partly vs fully served): the "more done" series is the
+     stronger brand colour; dark mode re-points them so the pair never collapses into one blue */
+  --chart-base: var(--sky);
+  --chart-done: var(--navy);
+
+  /* semantic primitives: exact brand values for marks, dots and fills (never decoration). Text uses the
+     -text step, which passes 4.5:1 on light surfaces (#059669 is 3.8:1, #EA580C 3.6:1 on white). */
+  --success: oklch(0.596 0.127 163.2); /* Synced / Success #059669 */
+  --offline: oklch(0.646 0.194 41.1); /* Offline / Queue #EA580C */
+  --critical: oklch(0.586 0.222 17.6); /* Critical / SOS #E11D48 */
+  --success-text: oklch(0.508 0.105 165.6); /* #047857 */
+  --offline-text: oklch(0.553 0.174 38.4); /* #C2410C */
+  --critical-text: oklch(0.514 0.198 16.9); /* #BE123C */
 
   /* neutrals: cool, tinted from the navy hue */
   --paper: oklch(0.985 0.003 264.5);
@@ -40,6 +75,9 @@
   --surface-3: oklch(0.931 0.013 268);
   --line: oklch(0.915 0.014 262);
   --line-strong: oklch(0.57 0.02 262);
+  /* control edges (inputs, selects, secondary buttons): one value so the family matches */
+  --control-line: color-mix(in oklch, var(--ink) 18%, transparent);
+  --control-line-hover: color-mix(in oklch, var(--teal) 45%, transparent);
   --ink: oklch(0.2 0.016 258);
   --ink-2: oklch(0.397 0.016 262);
   --ink-3: oklch(0.49 0.02 262);
@@ -65,24 +103,30 @@
   --focus: oklch(0.484 0.088 256);
 
   /* status: text colour (fg) and tint (bg) */
-  --served: oklch(0.47 0.11 155);
-  --served-bg: oklch(0.955 0.035 155);
+  --served: var(--success-text);
+  --served-bg: oklch(0.966 0.03 166);
   --partly: oklch(0.5 0.105 62);
   --partly-bg: oklch(0.96 0.045 80);
-  --unserved: oklch(0.51 0.175 27);
-  --unserved-bg: oklch(0.96 0.025 22);
+  --unserved: var(--critical-text);
+  --unserved-bg: oklch(0.962 0.022 12.4);
   --norecords: oklch(0.47 0.025 258);
   --norecords-bg: oklch(0.95 0.01 258);
-  --pending: oklch(0.5 0.11 65);
-  --pending-bg: oklch(0.96 0.05 80);
+  --pending: var(--offline-text);
+  --pending-bg: oklch(0.97 0.025 60);
   --conflict: oklch(0.48 0.15 340);
   --conflict-bg: oklch(0.96 0.025 340);
   --duplicate: oklch(0.5 0.17 25);
   --duplicate-bg: oklch(0.955 0.03 22);
 
   /* type */
-  --font-ui: 'Roboto Flex Variable', 'Baloo Da 2 Variable', system-ui, 'Segoe UI', sans-serif;
-  --font-bn: 'Baloo Da 2 Variable', 'Roboto Flex Variable', system-ui, sans-serif;
+  /* One stack for the whole app: Latin glyphs resolve to Space Grotesk, Bengali to Ador Noirrit when
+     present, then Baloo Da 2. --font-bn only changes which face leads for Bangla-first blocks. */
+  --font-latin: 'Space Grotesk Variable';
+  --font-bangla: 'Ador Noirrit', 'Baloo Da 2 Variable';
+  --font-fallback: system-ui, 'Segoe UI', 'Noto Sans Bengali', sans-serif;
+  --font-ui: var(--font-latin), var(--font-bangla), var(--font-fallback);
+  --font-bn: var(--font-bangla), var(--font-latin), var(--font-fallback);
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --t-xs: 0.78rem;
   --t-sm: 0.875rem;
   --t-base: 1rem;
@@ -95,8 +139,10 @@
   --lh-bn: 1.72;
   --lh-head: 1.18;
   --track-head: -0.02em;
-  --track-body: 0.005em;
+  --track-body: 0;
+  --track-caps: 0.08em;
   --w-body: 400;
+  --w-medium: 500;
   --w-strong: 600;
   --w-head: 700;
 
@@ -111,40 +157,44 @@
   --s8: 64px;
 
   /* shape and depth */
-  --r-1: 8px;
-  --r-2: 14px;
-  --r-card: 20px;
-  --r-card-sm: 18px;
-  --r-pill: 999px;
+  /* radius scale, by role. Nested shapes stay concentric (inner = outer − padding, never under half). */
+  --r-xs: 6px; /* code, tiny tags */
+  --r-sm: 8px; /* compact badges, rows nested in a menu or card */
+  --r-control: 12px; /* buttons, inputs, selects, icon tiles */
+  --r-menu: 14px; /* dropdowns, popovers, menus */
+  --r-card: 16px; /* cards and panels */
+  --r-dialog: 20px; /* dialogs, sheets, floating bars */
+  --r-pill: 999px; /* chips, counts, toggles */
+  /* legacy aliases, kept so older rules resolve onto the scale */
+  --r-1: var(--r-sm);
+  --r-2: var(--r-control);
+  --r-card-sm: var(--r-card);
   --card-line: oklch(0.358 0.098 259.7 / 0.08);
-  --shadow-card: 0 4px 20px -2px oklch(0.176 0.014 258.4 / 0.06), 0 2px 6px -1px oklch(0.176 0.014 258.4 / 0.04);
-  --shadow-cta: 0 8px 24px -4px oklch(0.358 0.098 259.7 / 0.35);
-  --shadow-glow: 0 0 16px -2px oklch(0.769 0.165 70.1 / 0.45);
-  --shadow-float: 0 10px 28px -4px oklch(0.176 0.014 258.4 / 0.25), 0 2px 6px -2px oklch(0.176 0.014 258.4 / 0.12);
+  --shadow-card: 0 1px 1px oklch(0.176 0.014 258.4 / 0.04), 0 2px 4px oklch(0.176 0.014 258.4 / 0.03), 0 6px 12px -6px oklch(0.176 0.014 258.4 / 0.06);
+  --shadow-float: 0 2px 2px oklch(0.176 0.014 258.4 / 0.05), 0 8px 8px oklch(0.176 0.014 258.4 / 0.05), 0 24px 32px -8px oklch(0.176 0.014 258.4 / 0.16);
   --sky-wash: oklch(0.758 0.087 258.9 / 0.15);
   --sky-tint: oklch(0.758 0.087 258.9 / 0.25);
   --frost: oklch(1 0 0 / 0.82);
-  --mesh:
-    radial-gradient(60rem 40rem at 0% -10%, oklch(0.758 0.087 258.9 / 0.16), transparent 60%),
-    radial-gradient(50rem 36rem at 105% 0%, oklch(0.769 0.165 70.1 / 0.06), transparent 60%),
-    radial-gradient(70rem 50rem at 50% 115%, oklch(0.758 0.087 258.9 / 0.12), transparent 60%);
   --scrim: oklch(0.176 0.014 258.4 / 0.5);
 
   /* motion (styles/motion.css): one curve family, a few durations, one travel distance.
      --ease is the house curve for anything entering or settling; --ease-state for colour/toggle
      changes; --ease-sheet for drawers; --ease-pop is the only overshoot, kept for confirmations. */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1); /* entering and leaving: popovers, dialogs, toasts, pages */
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* staying on screen while it moves or resizes */
   --ease-state: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-1: 160ms; /* hover, press, colour */
-  --dur-2: 220ms; /* menus, tooltips, small state changes */
-  --dur-3: 280ms; /* toasts, dialogs, indicator slides */
-  --dur-sheet: 360ms; /* drawers */
-  --dur-enter: 560ms; /* page and section entrances */
-  --dur-data: 820ms; /* charts drawing in */
-  --stagger: 90ms;
-  --rise: 24px;
+  --dur-1: 150ms; /* hover, press, colour */
+  --dur-2: 200ms; /* menus, dropdowns, tooltips, small state changes */
+  --dur-3: 260ms; /* toasts, dialogs, indicator slides */
+  --dur-exit: 180ms; /* leaving is ~30% quicker than arriving */
+  --dur-sheet: 320ms; /* drawers and sheets */
+  --dur-enter: 320ms; /* page and section entrances: content is readable within a third of a second */
+  --dur-data: 560ms; /* charts drawing in */
+  --stagger: 50ms; /* between siblings; only the first six are offset */
+  --rise: 12px;
 
   /* sizes */
   --target: 44px;
@@ -159,6 +209,7 @@
   --z-drawer: 50;
   --z-toast: 60;
   --z-dialog: 70;
+  --z-popover: 75; /* menus opened from inside a dialog sit above it */
   --z-skip: 80;
 }
 
@@ -180,40 +231,38 @@
     --shell-line: oklch(0.33 0.04 259);
     --on-shell: oklch(0.96 0.008 258);
     --on-shell-2: oklch(0.8 0.03 258);
-    --teal: oklch(0.8 0.085 259);
+    --teal: var(--sky-dark);
+    --chart-base: color-mix(in oklch, var(--sky-dark) 55%, var(--surface));
+    --chart-done: var(--sky-dark);
     --teal-strong: oklch(0.88 0.06 259);
     --teal-tint: oklch(0.31 0.06 259);
     --on-teal: oklch(0.176 0.014 258.4);
-    --link: oklch(0.82 0.08 259);
+    --link: var(--sky-dark);
     --marigold: oklch(0.8 0.15 72);
     --marigold-strong: oklch(0.86 0.13 78);
     --marigold-tint: oklch(0.3 0.06 72);
     --on-marigold: oklch(0.176 0.014 258.4);
     --focus: oklch(0.8 0.1 259);
-    --served: oklch(0.8 0.13 155);
-    --served-bg: oklch(0.28 0.05 155);
+    --served: oklch(0.773 0.153 163.2);
+    --served-bg: oklch(0.27 0.045 165);
     --partly: oklch(0.83 0.12 75);
     --partly-bg: oklch(0.3 0.05 70);
-    --unserved: oklch(0.78 0.13 27);
-    --unserved-bg: oklch(0.3 0.06 25);
+    --unserved: oklch(0.719 0.169 13.4);
+    --unserved-bg: oklch(0.29 0.07 15);
     --norecords: oklch(0.78 0.025 258);
     --norecords-bg: oklch(0.28 0.02 258);
-    --pending: oklch(0.84 0.13 78);
-    --pending-bg: oklch(0.3 0.06 75);
+    --pending: oklch(0.758 0.159 55.9);
+    --pending-bg: oklch(0.29 0.06 50);
     --conflict: oklch(0.8 0.12 340);
     --conflict-bg: oklch(0.3 0.06 340);
     --duplicate: oklch(0.8 0.12 27);
     --duplicate-bg: oklch(0.3 0.06 25);
     --card-line: oklch(0.8 0.085 259 / 0.12);
     --shadow-card: 0 4px 20px -2px oklch(0 0 0 / 0.45), 0 2px 6px -1px oklch(0 0 0 / 0.35);
-    --shadow-cta: 0 8px 24px -6px oklch(0.758 0.087 258.9 / 0.35);
     --shadow-float: 0 12px 32px -8px oklch(0 0 0 / 0.6), 0 2px 6px -2px oklch(0 0 0 / 0.5);
     --sky-wash: oklch(0.758 0.087 258.9 / 0.14);
     --sky-tint: oklch(0.758 0.087 258.9 / 0.22);
     --frost: oklch(0.215 0.02 258 / 0.82);
-    --mesh:
-      radial-gradient(60rem 40rem at 0% -10%, oklch(0.758 0.087 258.9 / 0.1), transparent 60%),
-      radial-gradient(70rem 50rem at 50% 115%, oklch(0.416 0.116 259.5 / 0.16), transparent 60%);
     --scrim: oklch(0.08 0.02 258 / 0.65);
   }
 }
@@ -233,39 +282,37 @@
   --shell-line: oklch(0.33 0.04 259);
   --on-shell: oklch(0.96 0.008 258);
   --on-shell-2: oklch(0.8 0.03 258);
-  --teal: oklch(0.8 0.085 259);
+  --teal: var(--sky-dark);
+  --chart-base: color-mix(in oklch, var(--sky-dark) 55%, var(--surface));
+  --chart-done: var(--sky-dark);
   --teal-strong: oklch(0.88 0.06 259);
   --teal-tint: oklch(0.31 0.06 259);
   --on-teal: oklch(0.176 0.014 258.4);
-  --link: oklch(0.82 0.08 259);
+  --link: var(--sky-dark);
   --marigold: oklch(0.8 0.15 72);
   --marigold-strong: oklch(0.86 0.13 78);
   --marigold-tint: oklch(0.3 0.06 72);
   --on-marigold: oklch(0.176 0.014 258.4);
   --focus: oklch(0.8 0.1 259);
-  --served: oklch(0.8 0.13 155);
-  --served-bg: oklch(0.28 0.05 155);
+  --served: oklch(0.773 0.153 163.2);
+  --served-bg: oklch(0.27 0.045 165);
   --partly: oklch(0.83 0.12 75);
   --partly-bg: oklch(0.3 0.05 70);
-  --unserved: oklch(0.78 0.13 27);
-  --unserved-bg: oklch(0.3 0.06 25);
+  --unserved: oklch(0.719 0.169 13.4);
+  --unserved-bg: oklch(0.29 0.07 15);
   --norecords: oklch(0.78 0.025 258);
   --norecords-bg: oklch(0.28 0.02 258);
-  --pending: oklch(0.84 0.13 78);
-  --pending-bg: oklch(0.3 0.06 75);
+  --pending: oklch(0.758 0.159 55.9);
+  --pending-bg: oklch(0.29 0.06 50);
   --conflict: oklch(0.8 0.12 340);
   --conflict-bg: oklch(0.3 0.06 340);
   --duplicate: oklch(0.8 0.12 27);
   --duplicate-bg: oklch(0.3 0.06 25);
   --card-line: oklch(0.8 0.085 259 / 0.12);
   --shadow-card: 0 4px 20px -2px oklch(0 0 0 / 0.45), 0 2px 6px -1px oklch(0 0 0 / 0.35);
-  --shadow-cta: 0 8px 24px -6px oklch(0.758 0.087 258.9 / 0.35);
   --shadow-float: 0 12px 32px -8px oklch(0 0 0 / 0.6), 0 2px 6px -2px oklch(0 0 0 / 0.5);
   --sky-wash: oklch(0.758 0.087 258.9 / 0.14);
   --sky-tint: oklch(0.758 0.087 258.9 / 0.22);
   --frost: oklch(0.215 0.02 258 / 0.82);
-  --mesh:
-    radial-gradient(60rem 40rem at 0% -10%, oklch(0.758 0.087 258.9 / 0.1), transparent 60%),
-    radial-gradient(70rem 50rem at 50% 115%, oklch(0.416 0.116 259.5 / 0.16), transparent 60%);
   --scrim: oklch(0.08 0.02 258 / 0.65);
 }
