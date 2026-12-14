@@ -106,3 +106,27 @@ Tables use `.stack-table` below 48 rem: each row becomes a labelled block (`data
 ## Icons
 
 One set: Lucide, stroke 1.75 (set globally in CSS), sizes 16 (inline), 18 (navigation, buttons), 20–22 (field), 24 (hoist). No emoji or Unicode glyphs as icons. The signal marks are the only custom drawings.
+
+## Type scale (semantic tokens, `tokens.css`)
+
+Every `font-size` resolves to one ladder; the legacy `--t-*` names are aliases of it.
+
+| Role | Token | Desktop → phone | Weight |
+|---|---|---|---|
+| Display / hero | `--text-display` | 48 → 36 px | 700 |
+| Page title (h1) | `--text-h1` | 36 → 28 px | 700 |
+| Section (h2 in this app) | `--text-h3` | 22 → 20 px | 650 |
+| Card title (h3/h4) | `--text-h4` | 18 → 17 px | 600 |
+| Body large / body / secondary | `--text-body-lg` / `--text-body` / `--text-secondary` | 16 / 15 / 14 px | 400 |
+| Caption / label | `--text-caption` / `--text-label` | 13 / 12 px | 400 / 600 |
+| KPI figure | `--text-kpi` | 44 → 32 px, tabular | 700 |
+
+Nothing renders below 12 px except third-party map attribution. Bangla (Ador Noirrit) uses `line-height: 1.38` for headings and `--lh-bn` for body, with no letter-spacing.
+
+## Public sidebar
+
+One surface: `--rail-bg` (`#EFF4F9` light, a navy-tinted Radar Slate in dark) on `.dash-nav` and `.dash-nav-inner`. Desktop folds to a 76 px icon rail (`data-rail="collapsed"`, remembered in `relief.rail`); the toggle has `aria-expanded`, `aria-controls="dash-nav"` and translated labels (`nav.collapseRail` / `nav.expandRail`). At or below 64 rem it is the off-canvas drawer (`nav.openMenu` / `nav.closeMenu`, Escape and scrim close, page scroll locked while open).
+
+## Observer KPI pair
+
+`.kpi-served` (Synced Emerald) and `.kpi-unserved` (Beacon Gold) share the base `.kpi` box: same size, 1 px border, 16 px radius and strip. The lead card's hover is restated because `.kpi-grid > .kpi:first-child` outranked `.kpi:hover`.

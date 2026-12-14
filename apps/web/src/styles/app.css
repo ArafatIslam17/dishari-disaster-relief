@@ -53,26 +53,37 @@ h3,
 h4 {
   margin: 0 0 var(--s3);
   color: var(--ink);
-  font-weight: var(--w-head);
-  line-height: var(--lh-head);
+  font-weight: var(--w-title);
+  line-height: var(--lh-title);
   letter-spacing: var(--track-head);
   text-wrap: balance;
   overflow-wrap: break-word;
   min-width: 0;
 }
 :lang(bn) :is(h1, h2, h3, h4) {
-  line-height: 1.35;
+  line-height: 1.38;
   letter-spacing: 0;
   font-weight: 600;
 }
 h1 {
-  font-size: var(--t-xl);
+  font-size: var(--text-h1);
+  font-weight: var(--w-display);
+  line-height: var(--lh-display);
 }
+/* h2 heads a section of a page (in this app mostly a panel or card): the h3 step. Page sections that
+   are truly top-level use .section-title / .section-head. */
 h2 {
-  font-size: var(--t-lg);
+  font-size: var(--text-h3);
 }
 h3 {
-  font-size: var(--t-md);
+  font-size: var(--text-h4);
+  font-weight: var(--w-subtitle);
+  line-height: var(--lh-subtitle);
+}
+h4 {
+  font-size: var(--text-h4);
+  font-weight: var(--w-subtitle);
+  line-height: var(--lh-subtitle);
 }
 li,
 dd,
@@ -1414,7 +1425,7 @@ dialog::backdrop {
 .short-code {
   font-family: var(--font-ui);
   font-weight: 560;
-  font-size: clamp(1.9rem, 1.5rem + 2vw, 2.5rem);
+  font-size: var(--text-kpi);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
   line-height: 1.1;
@@ -1693,7 +1704,7 @@ dialog::backdrop {
   border-right: 0;
 }
 .home-stats .figure {
-  font-size: 1.75rem;
+  font-size: var(--text-h2);
 }
 .home-stats .figure-label {
   margin-top: 2px;
@@ -1865,7 +1876,7 @@ dialog::backdrop {
 }
 .consent-text {
   font-family: var(--font-bn);
-  font-size: 1.1875rem;
+  font-size: var(--t-md);
   line-height: 1.75;
   font-weight: 500;
   margin: var(--s3) 0;
@@ -2067,7 +2078,7 @@ dialog::backdrop {
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  font-size: 0.68rem;
+  font-size: var(--text-label);
 }
 .dash-main {
   padding: var(--s6) var(--s6) var(--s8);
@@ -2224,7 +2235,7 @@ dialog::backdrop {
 }
 .aside-title {
   color: var(--on-shell);
-  font-size: clamp(1.6rem, 1.1rem + 1.4vw, 2.3rem);
+  font-size: var(--text-h1);
   font-weight: 500;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -2468,7 +2479,7 @@ dialog::backdrop {
 }
 
 .pin-field input {
-  font-size: 1.6rem;
+  font-size: var(--text-h2);
   letter-spacing: 0.4em;
   text-align: center;
   font-variant-numeric: tabular-nums;

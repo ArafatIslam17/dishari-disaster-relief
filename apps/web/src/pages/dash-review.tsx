@@ -283,7 +283,7 @@ export function CoveragePage() {
               </p>
               <p className="kpi-foot tone-foot-sky">{t('coverage.kpiAreas', { count: Number(totals.areas), n: formatNumber(totals.areas) })}</p>
             </article>
-            <article className="kpi">
+            <article className="kpi kpi-served">
               <div className="kpi-head">
                 <h2 className="kpi-label">{t('coverage.served')}</h2>
                 <span className="kpi-icon tone-tile-teal" aria-hidden>
@@ -298,7 +298,7 @@ export function CoveragePage() {
                 {t('coverage.kpiRate', { pct: formatPercent(servedRatio) })}
               </p>
             </article>
-            <article className="kpi">
+            <article className="kpi kpi-unserved">
               <div className="kpi-head">
                 <h2 className="kpi-label">{t('coverage.unserved')}</h2>
                 <span className="kpi-icon tone-tile-gold" aria-hidden>

@@ -6,6 +6,8 @@ import {
   LogIn,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings as SettingsIcon,
   Smartphone,
   UserRound,
@@ -357,6 +359,9 @@ function useDrawer() {
   useEffect(() => {
     if (!open) return;
     navRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    // the drawer is modal: keep the page behind it from scrolling
+    const prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
@@ -364,9 +369,45 @@ function useDrawer() {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.documentElement.style.overflow = prevOverflow;
+    };
   }, [open]);
   return { open, setOpen, navRef, toggleRef };
+}
+
+const RAIL_KEY = 'relief.rail';
+
+/** Desktop only: the sidebar folds to an icon rail. The choice is remembered on this device. */
+function useRailCollapse() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === 'collapsed';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () =>
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem(RAIL_KEY, v ? 'expanded' : 'collapsed');
+      } catch {
+        /* private mode: the fold still works for this visit */
+      }
+      return !v;
+    });
+  return { collapsed, toggle };
+}
+
+function RailToggle({ collapsed, toggle }: { collapsed: boolean; toggle: () => void }) {
+  const { t } = useTranslation();
+  const label = collapsed ? t('nav.expandRail') : t('nav.collapseRail');
+  return (
+    <button type="button" className="icon-btn rail-toggle" aria-expanded={!collapsed} aria-controls="dash-nav" aria-label={label} title={label} onClick={toggle}>
+      {collapsed ? <PanelLeftOpen size={20} aria-hidden /> : <PanelLeftClose size={20} aria-hidden />}
+    </button>
+  );
 }
 
 function MenuToggle({ open, setOpen, toggleRef }: Pick<ReturnType<typeof useDrawer>, 'open' | 'setOpen' | 'toggleRef'>) {
@@ -377,7 +418,8 @@ function MenuToggle({ open, setOpen, toggleRef }: Pick<ReturnType<typeof useDraw
       type="button"
       className="icon-btn menu-toggle"
       aria-expanded={open}
-      aria-label={open ? t('nav.closeMenu') : t('nav.menu')}
+      aria-controls="dash-nav"
+      aria-label={open ? t('nav.closeMenu') : t('nav.openMenu')}
       onClick={() => setOpen((v) => !v)}
     >
       <span className="toggle-icons" aria-hidden>
@@ -437,7 +479,7 @@ function DonateNavGroup({ entries, caption }: { entries: readonly NavEntry[]; ca
     <div className="nav-donate-group">
       {caption && <p className="nav-donate-caption">{caption}</p>}
       {donate.map(({ to, label, icon: Icon }) => (
-        <Link key={to} to={to} className="btn btn-donate nav-donate">
+        <Link key={to} to={to} className="btn btn-donate nav-donate" title={t(label)}>
           <Icon size={18} aria-hidden />
           <span className="nav-label">{t(label)}</span>
         </Link>
@@ -451,17 +493,21 @@ export function PublicDashboardLayout() {
   const { open, setOpen, navRef, toggleRef } = useDrawer();
   const { sectionsRef, mainRef } = useDashMotion();
   const { current } = useOperation();
+  const { collapsed, toggle } = useRailCollapse();
   const items = navFor(PORTAL_NAV, null);
   return (
-    <div className="dash dash-public">
+    <div className="dash dash-public" data-rail={collapsed ? 'collapsed' : 'expanded'}>
       <a className="skip-link" href="#main">
         {t('app.skip')}
       </a>
-      <aside className="dash-nav" data-open={open} aria-label={t('nav.menu')} ref={navRef}>
+      <aside id="dash-nav" className="dash-nav" data-open={open} aria-label={t('nav.menu')} ref={navRef}>
         <div className="dash-nav-inner">
-          <Link to="/" className="brand">
-            <Brand size={40} />
-          </Link>
+          <div className="rail-head">
+            <Link to="/" className="brand">
+              <Brand size={40} />
+            </Link>
+            <RailToggle collapsed={collapsed} toggle={toggle} />
+          </div>
           <nav aria-label={t('nav.sections')} className="nav-sections" ref={sectionsRef}>
             <span className="nav-indicator" aria-hidden />
             <div>
@@ -469,7 +515,7 @@ export function PublicDashboardLayout() {
               {items
                 .filter((i) => i.group !== 'donate')
                 .map(({ to, label, icon: Icon, end }) => (
-                  <NavLink key={to} to={to} end={end} viewTransition>
+                  <NavLink key={to} to={to} end={end} viewTransition title={collapsed ? t(label) : undefined}>
                     <Icon size={18} aria-hidden />
                     <span className="nav-label">{t(label)}</span>
                   </NavLink>
@@ -479,7 +525,10 @@ export function PublicDashboardLayout() {
           </nav>
         </div>
       </aside>
-      <button type="button" className="drawer-scrim" data-open={open} aria-hidden={!open} aria-label={t('nav.closeMenu')} tabIndex={-1} onClick={() => setOpen(false)} />
+      <button type="button" className="drawer-scrim" data-open={open} aria-hidden={!open} aria-label={t('nav.closeMenu')} tabIndex={-1} onClick={() => {
+          setOpen(false);
+          toggleRef.current?.focus();
+        }} />
       <div className="dash-body">
         <header className="dash-top">
           <MenuToggle open={open} setOpen={setOpen} toggleRef={toggleRef} />
@@ -523,7 +572,7 @@ export function DashboardLayout() {
       <a className="skip-link" href="#main">
         {t('app.skip')}
       </a>
-      <aside className="dash-nav" data-open={open} aria-label={t('nav.menu')} ref={navRef}>
+      <aside id="dash-nav" className="dash-nav" data-open={open} aria-label={t('nav.menu')} ref={navRef}>
         <div className="dash-nav-inner">
         <Link to="/app/coverage" className="brand">
           <Brand size={40} />
@@ -584,7 +633,10 @@ export function DashboardLayout() {
         </div>
         </div>
       </aside>
-      <button type="button" className="drawer-scrim" data-open={open} aria-hidden={!open} aria-label={t('nav.closeMenu')} tabIndex={-1} onClick={() => setOpen(false)} />
+      <button type="button" className="drawer-scrim" data-open={open} aria-hidden={!open} aria-label={t('nav.closeMenu')} tabIndex={-1} onClick={() => {
+          setOpen(false);
+          toggleRef.current?.focus();
+        }} />
       <div className="dash-body">
         <header className="dash-top">
           <MenuToggle open={open} setOpen={setOpen} toggleRef={toggleRef} />
