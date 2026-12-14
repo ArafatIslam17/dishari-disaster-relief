@@ -82,7 +82,9 @@ async function finishFinite(page, letTimePass) {
         try {
           animation.finish();
           count++;
-        } catch {}
+        } catch {
+          // finish() throws for animations that cannot be finished; they are simply skipped.
+        }
       }
       return count;
     });

@@ -36,6 +36,10 @@ body {
   }
 }
 :lang(bn) {
+  /* Language-aware type: any element in a Bangla context (the page's lang, or a lang="bn" island inside
+     English UI) leads with Ador Noirrit. Latin glyphs inside still resolve to Space Grotesk, because the
+     Ador faces are declared for Bengali code points only (tokens.css). */
+  font-family: var(--font-bn);
   line-height: var(--lh-bn);
   letter-spacing: 0;
 }

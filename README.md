@@ -161,7 +161,7 @@ Every demo password is `Relief2026demo`, unless you set `SEED_DEMO_PASSWORD` (an
 
 The interface follows the **Dishari design system**:
 - **Colour.** Command Navy `#1B3B6F` for structure, Beacon Gold `#F59E0B` for the main action, and Sky Signal `#8FB2E8` for charts and highlights.
-- **Type.** Roboto Flex for Latin text and Baloo Da 2 for Bangla. Both fonts are self-hosted and precached, so they work offline.
+- **Type.** Space Grotesk for Latin text and Ador Noirrit (Lipighor) for Bangla. Both are self-hosted and precached, so they work offline. Ador Noirrit is used under Lipighor's web-font terms: see `apps/web/public/fonts/ador-noirrit/Readme.txt` (permission by email and a footer backlink, which the public pages render).
 
 Colours are OKLCH tokens in `apps/web/src/styles/tokens.css`; components are in `apps/web/src/styles/dishari.css` and `apps/web/src/ui/kit.tsx`. `node apps/web/scripts/contrast.mjs` checks every text and control colour pair against WCAG 2.2 AA in both themes.
 

@@ -4,9 +4,13 @@
 
 /* ---------- fonts ----------
  * English: Space Grotesk (SIL OFL 1.1, @fontsource-variable/space-grotesk), self-hosted, variable 300–700.
- * Bangla: Ador Noirrit (Lipighor, proprietary EULA). Its files are NOT in this repo: the face below only
- * matches a copy installed on the device (local()). Until a licensed web font file is supplied and its
- * EULA allows web embedding, Bangla falls back to Baloo Da 2 (SIL OFL 1.1). See docs/design-system.md.
+ * Bangla: Ador Noirrit, "Unicode" set of the supplied LiAdorNoirritMultiweight folder (Lipighor). Five static
+ * upright faces, files copied unmodified to public/fonts/ador-noirrit/ (served from /fonts/ador-noirrit/):
+ *   200 ExtraLight · 300 Light · 400 Regular · 600 SemiBold · 700 Bold.
+ * There is no 500: CSS resolves 500 to Regular, 550/560 to SemiBold and 650 to Bold. No italics are declared
+ * because the UI uses none. The ANSI V1/V2 files are a legacy encoding, and the variable file's wght axis only
+ * spans 100–500, so neither is used. Licence: see the Readme.txt beside the files (web use needs Lipighor's
+ * permission and a footer backlink, which PublicFrame renders).
  * unicode-range keeps each script on its own face, so mixed EN/বাংলা text picks the right font per glyph. */
 @font-face {
   font-family: 'Space Grotesk Variable';
@@ -28,19 +32,42 @@
   font-family: 'Ador Noirrit';
   font-style: normal;
   font-display: swap;
-  font-weight: 400 700;
-  src: local('Li Ador Noirrit'), local('Ador Noirrit'), local('LiAdorNoirrit'), local('LiAdorNoirrit-Regular');
+  font-weight: 200;
+  src: url('/fonts/ador-noirrit/Li%20Ador%20Noirrit%20ExtraLight.ttf') format('truetype');
   unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
 }
 @font-face {
-  font-family: 'Baloo Da 2 Variable';
+  font-family: 'Ador Noirrit';
   font-style: normal;
   font-display: swap;
-  font-weight: 400 800;
-  src: url('../../node_modules/@fontsource-variable/baloo-da-2/files/baloo-da-2-bengali-wght-normal.woff2') format('woff2-variations');
+  font-weight: 300;
+  src: url('/fonts/ador-noirrit/Li%20Ador%20Noirrit%20Light.ttf') format('truetype');
   unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
 }
-
+@font-face {
+  font-family: 'Ador Noirrit';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/ador-noirrit/Li%20Ador%20Noirrit%20Regular.ttf') format('truetype');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
+@font-face {
+  font-family: 'Ador Noirrit';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('/fonts/ador-noirrit/Li%20Ador%20Noirrit%20SemiBold.ttf') format('truetype');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
+@font-face {
+  font-family: 'Ador Noirrit';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/ador-noirrit/Li%20Ador%20Noirrit%20Bold.ttf') format('truetype');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
 :root {
   color-scheme: light;
 
@@ -119,10 +146,10 @@
   --duplicate-bg: oklch(0.955 0.03 22);
 
   /* type */
-  /* One stack for the whole app: Latin glyphs resolve to Space Grotesk, Bengali to Ador Noirrit when
-     present, then Baloo Da 2. --font-bn only changes which face leads for Bangla-first blocks. */
+  /* One stack for the whole app: Latin glyphs resolve to Space Grotesk and Bengali to Ador Noirrit, by
+     unicode-range. --font-bn only changes which face leads for Bangla-first blocks. */
   --font-latin: 'Space Grotesk Variable';
-  --font-bangla: 'Ador Noirrit', 'Baloo Da 2 Variable';
+  --font-bangla: 'Ador Noirrit';
   --font-fallback: system-ui, 'Segoe UI', 'Noto Sans Bengali', sans-serif;
   --font-ui: var(--font-latin), var(--font-bangla), var(--font-fallback);
   --font-bn: var(--font-bangla), var(--font-latin), var(--font-fallback);
@@ -174,6 +201,32 @@
   --shadow-float: 0 2px 2px oklch(0.176 0.014 258.4 / 0.05), 0 8px 8px oklch(0.176 0.014 258.4 / 0.05), 0 24px 32px -8px oklch(0.176 0.014 258.4 / 0.16);
   --sky-wash: oklch(0.758 0.087 258.9 / 0.15);
   --sky-tint: oklch(0.758 0.087 258.9 / 0.25);
+
+  /* ---------- gradient system ----------
+   * Navy, Sky Signal and a little Beacon Gold only; the semantic hues (success, offline, critical) never
+   * decorate. Gradients mark importance: feature cards and heroes use the navy family, ordinary surfaces get
+   * only a faint tint at the top edge so cards read as lit from above, and nothing animates. Everything
+   * resolves through the theme tokens, so dark mode only re-points --tint-base.
+   * Tints are mixed in oklab, never oklch: oklch would interpolate hue from blue to white's hue 0 the short way,
+   * through magenta, and a "cool tint" would come out pink. */
+  --tint-base: var(--sky);
+  /* feature surfaces */
+  --grad-navy: linear-gradient(160deg, var(--navy-bright) 0%, var(--navy) 48%, var(--navy-deep) 100%);
+  --grad-navy-sky: radial-gradient(75% 110% at 100% 0%, oklch(0.758 0.087 258.9 / 0.34) 0%, transparent 62%), var(--grad-navy);
+  --grad-navy-gold: radial-gradient(55% 80% at 100% 0%, oklch(0.769 0.165 70.1 / 0.2) 0%, transparent 62%), radial-gradient(70% 100% at 0% 100%, oklch(0.758 0.087 258.9 / 0.22) 0%, transparent 60%), var(--grad-navy);
+  /* ordinary surfaces: a cool tint at the top fading to the plain surface by 62% */
+  --grad-surface: linear-gradient(180deg, color-mix(in oklab, var(--tint-base) 11%, var(--surface)) 0%, var(--surface) 62%);
+  --grad-surface-gold: linear-gradient(180deg, color-mix(in oklab, var(--gold) 14%, var(--surface)) 0%, var(--surface) 62%);
+  --grad-surface-soft: linear-gradient(135deg, color-mix(in oklab, var(--tint-base) 12%, var(--surface)) 0%, var(--surface) 55%, color-mix(in oklab, var(--gold) 6%, var(--surface)) 100%);
+  /* page: two faint corner washes behind the first screen, like SignSpeak's page tint but navy and sky */
+  --grad-page: radial-gradient(900px 420px at -4% -8%, color-mix(in oklab, var(--tint-base) 22%, transparent), transparent 62%), radial-gradient(760px 380px at 104% -6%, color-mix(in oklab, var(--navy) 7%, transparent), transparent 62%);
+  /* small marks */
+  --grad-chip: linear-gradient(135deg, var(--navy-bright), color-mix(in oklab, var(--sky) 55%, var(--navy)));
+  --grad-strip: linear-gradient(90deg, var(--navy) 0%, var(--sky) 100%);
+  --grad-strip-gold: linear-gradient(90deg, var(--navy) 0%, var(--sky) 62%, var(--gold) 100%);
+  --grad-button: linear-gradient(180deg, color-mix(in oklab, var(--teal) 90%, white) 0%, var(--teal) 100%);
+  --grad-button-gold: linear-gradient(180deg, color-mix(in oklab, var(--gold) 88%, white) 0%, var(--gold) 100%);
+  --edge-light: inset 0 1px 0 oklch(1 0 0 / 0.16);
   --frost: oklch(1 0 0 / 0.82);
   --scrim: oklch(0.176 0.014 258.4 / 0.5);
 
@@ -232,7 +285,8 @@
     --on-shell: oklch(0.96 0.008 258);
     --on-shell-2: oklch(0.8 0.03 258);
     --teal: var(--sky-dark);
-    --chart-base: color-mix(in oklch, var(--sky-dark) 55%, var(--surface));
+    --tint-base: var(--sky-dark);
+    --chart-base: color-mix(in oklab, var(--sky-dark) 55%, var(--surface));
     --chart-done: var(--sky-dark);
     --teal-strong: oklch(0.88 0.06 259);
     --teal-tint: oklch(0.31 0.06 259);
@@ -283,7 +337,8 @@
   --on-shell: oklch(0.96 0.008 258);
   --on-shell-2: oklch(0.8 0.03 258);
   --teal: var(--sky-dark);
-  --chart-base: color-mix(in oklch, var(--sky-dark) 55%, var(--surface));
+  --tint-base: var(--sky-dark);
+  --chart-base: color-mix(in oklab, var(--sky-dark) 55%, var(--surface));
   --chart-done: var(--sky-dark);
   --teal-strong: oklch(0.88 0.06 259);
   --teal-tint: oklch(0.31 0.06 259);

@@ -12,6 +12,10 @@
     <title>Dishari · দিশারী</title>
     <meta name="application-name" content="Dishari" />
     <meta name="apple-mobile-web-app-title" content="Dishari" />
+      <!-- Bangla is the default language: preload the two weights first paint needs (body 400, headings 700).
+         The other Ador Noirrit weights load on demand. -->
+    <link rel="preload" as="font" type="font/ttf" href="/fonts/ador-noirrit/Li%20Ador%20Noirrit%20Regular.ttf" crossorigin />
+    <link rel="preload" as="font" type="font/ttf" href="/fonts/ador-noirrit/Li%20Ador%20Noirrit%20Bold.ttf" crossorigin />
   </head>
   <body>
     <div id="root"></div>

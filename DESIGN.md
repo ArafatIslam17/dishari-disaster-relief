@@ -35,9 +35,9 @@ colors:
   dark-theme: "Redefined under [data-theme=dark] and prefers-color-scheme: dark. Ground oklch(0.185 0.02 220), surface 0.222, ink 0.95; status hues kept, lightness raised to ~0.80 with 0.29 tints."
 
 typography:
-  latin: "Roboto Flex Variable (wght 100–1000, wdth 25–151, opsz 8–144), self-hosted via @fontsource-variable/roboto-flex, Latin subset only"
-  bangla: "Baloo Da 2 Variable (wght 400–800), self-hosted via @fontsource-variable/baloo-da-2, Bengali + Latin subsets"
-  stack: "'Roboto Flex Variable', 'Baloo Da 2 Variable', system-ui, sans-serif — Bengali code points fall through to Baloo Da 2 by unicode-range"
+  latin: "Space Grotesk Variable (wght 300–700), self-hosted via @fontsource-variable/space-grotesk, latin + latin-ext"
+  bangla: "Ador Noirrit (Lipighor), five static weights 200/300/400/600/700 from public/fonts/ador-noirrit/, Bengali code points only"
+  stack: "'Space Grotesk Variable', 'Ador Noirrit', system-ui, sans-serif — Bengali code points resolve to Ador Noirrit by unicode-range"
   scale: "Fluid clamp() steps on a 1.2 ratio: xs 0.78rem, sm 0.875rem, base 1rem, md 1.125rem, lg clamp(1.3–1.45rem), xl clamp(1.55–1.9rem), 2xl clamp(1.9–2.5rem)"
   headings: "wght 640, opsz = size (auto), letter-spacing -0.018em, text-wrap: balance"
   body: "wght 400, line-height 1.55 Latin / 1.7 Bangla, letter-spacing 0.005em (Carbon's small positive body tracking)"

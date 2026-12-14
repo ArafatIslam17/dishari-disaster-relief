@@ -356,7 +356,8 @@
 }
 .nav-indicator {
   border-radius: var(--r-control);
-  background: var(--teal);
+  background: var(--grad-button), var(--teal);
+  box-shadow: var(--edge-light);
 }
 .bar-indicator {
   border-radius: var(--r-pill);

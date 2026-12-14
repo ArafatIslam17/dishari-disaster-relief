@@ -23,9 +23,9 @@ jobs:
       DATABASE_URL: postgres://postgres:ci-only-password@localhost:5432/relief_ci
       TEST_DATABASE_URL: postgres://postgres:ci-only-password@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: pnpm
@@ -45,8 +45,14 @@ jobs:
       - run: pnpm --filter @relief/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - run: pnpm audit:deps
-      - uses: actions/upload-artifact@v4
-        if: always()
+      # Runs after a failed test run too, so the report and traces of a failure are kept. When an earlier
+      # step (lint, typecheck, ...) stopped the job before Playwright ran there is nothing to upload and
+      # that is not a problem to warn about; a real e2e failure always leaves a report behind.
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
         with:
           name: e2e-report
-          path: apps/web/playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          if-no-files-found: ignore

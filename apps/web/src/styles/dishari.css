@@ -434,7 +434,7 @@ thead th {
   letter-spacing: 0;
 }
 tbody tr:hover {
-  background: color-mix(in oklch, var(--sky) 10%, var(--surface));
+  background: color-mix(in oklab, var(--sky) 10%, var(--surface));
 }
 td .tag,
 td .chip,
@@ -777,19 +777,19 @@ td .chip,
   min-height: 92px;
   padding: var(--s4);
   border-radius: var(--r-card);
-  background: var(--navy);
+  background: var(--grad-navy-sky);
   color: oklch(0.99 0.004 260);
-  box-shadow: none;
-  transition: background-color var(--dur-1) ease;
+  box-shadow: var(--edge-light), var(--shadow-card);
+  transition: filter var(--dur-1) ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .hoist:hover {
-    background: var(--navy-bright);
+    filter: brightness(1.08);
     color: oklch(0.99 0.004 260);
   }
 }
 .hoist:active {
-  background: var(--navy-deep);
+  filter: brightness(0.96);
 }
 .hoist-icon {
   width: 52px;
@@ -903,7 +903,7 @@ td .chip,
 }
 .item-row[data-active='true'] {
   border-color: color-mix(in oklch, var(--teal) 45%, transparent);
-  background: color-mix(in oklch, var(--sky) 12%, var(--surface));
+  background: color-mix(in oklab, var(--sky) 12%, var(--surface));
 }
 .item-row[data-active='true'] .stepper .btn:last-child {
   background: var(--teal);
@@ -1539,7 +1539,7 @@ td .chip,
   stroke: var(--critical);
 }
 .donut-slice.slice-no_records {
-  stroke: color-mix(in oklch, var(--line-strong) 45%, var(--surface));
+  stroke: color-mix(in oklab, var(--line-strong) 45%, var(--surface));
 }
 .key-dot {
   flex: none;
@@ -1557,7 +1557,7 @@ td .chip,
   background: var(--critical);
 }
 .key-dot.slice-no_records {
-  background: color-mix(in oklch, var(--line-strong) 45%, var(--surface));
+  background: color-mix(in oklab, var(--line-strong) 45%, var(--surface));
 }
 .legend-stack {
   flex: 1 1 150px;
@@ -1782,9 +1782,7 @@ a.queue-item:hover {
 /* desktop: navy aside with ambient glow */
 @media (min-width: 60rem) {
   .public-aside {
-    background:
-      radial-gradient(70% 60% at 0% 0%, oklch(0.758 0.087 258.9 / 0.22), transparent 60%),
-      linear-gradient(160deg, var(--navy-bright), var(--navy-deep));
+    background: var(--grad-navy-gold);
     color: oklch(0.99 0.004 260);
   }
   .public-aside .brand-word,
@@ -2041,9 +2039,9 @@ p.brand {
 }
 .fund-hero {
   border: 0;
-  background:
-    linear-gradient(160deg, var(--navy-bright), var(--navy-deep));
+  background: var(--grad-navy-gold);
   color: oklch(0.99 0.004 260);
+  box-shadow: var(--edge-light), var(--shadow-card);
 }
 .fund-hero .eyebrow {
   margin: 0 0 var(--s2);
@@ -3514,4 +3512,144 @@ dialog.sheet-wide {
   font-size: var(--t-sm);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+}
+
+/* Font credit required by the Ador Noirrit licence: quiet, but legible and a real link. */
+.public-credit {
+  margin-top: var(--s6);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.public-credit a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+
+/* ======================================================================
+   Premium depth: gradient surfaces (tokens.css "gradient system").
+   Importance decides how much gradient a surface gets: the lead KPI and heroes are navy, ordinary
+   cards carry a faint top tint, tables and inputs stay flat so data stays easy to read.
+   ====================================================================== */
+body {
+  background-image: var(--grad-page);
+  background-repeat: no-repeat;
+  background-size: 100% 640px;
+}
+
+/* ordinary cards: lit from above */
+.panel,
+.hh-card,
+.summary,
+.card,
+.public-card,
+.public-box > form {
+  background: var(--grad-surface), var(--surface);
+}
+dialog {
+  background: var(--grad-surface), var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+/* KPI cards: tinted surface, a navy→sky strip on the top edge, no two quite alike */
+.kpi {
+  position: relative;
+  background: var(--grad-surface), var(--surface);
+  transition:
+    box-shadow var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+.kpi::before {
+  content: '';
+  position: absolute;
+  inset: -1px var(--s5) auto;
+  height: 3px;
+  border-radius: 0 0 var(--r-xs) var(--r-xs);
+  background: var(--grad-strip);
+  opacity: 0.85;
+}
+.kpi:has(.tone-tile-gold) {
+  background: var(--grad-surface-gold), var(--surface);
+}
+.kpi:has(.tone-tile-gold)::before {
+  background: var(--grad-strip-gold);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kpi:hover {
+    box-shadow: var(--shadow-float);
+    border-color: color-mix(in oklab, var(--teal) 22%, var(--card-line));
+  }
+}
+.kpi .kpi-icon.tone-tile-navy,
+.kpi .kpi-icon.tone-tile-sky {
+  background: var(--grad-chip);
+  color: oklch(0.995 0.003 260);
+  box-shadow: var(--edge-light);
+}
+
+/* the lead KPI of each grid is the feature card: navy, light type, a sky highlight in the corner */
+.kpi-grid > .kpi:first-child {
+  background: var(--grad-navy-sky);
+  border-color: transparent;
+  box-shadow: var(--edge-light), var(--shadow-card);
+  color: oklch(0.99 0.004 260);
+}
+.kpi-grid > .kpi:first-child::before {
+  display: none;
+}
+.kpi-grid > .kpi:first-child .kpi-label {
+  color: oklch(0.88 0.04 259);
+}
+.kpi-grid > .kpi:first-child .kpi-figure {
+  color: oklch(0.995 0.003 260);
+}
+.kpi-grid > .kpi:first-child .kpi-icon {
+  background: oklch(1 0 0 / 0.14);
+  color: oklch(0.995 0.003 260);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.22);
+}
+.kpi-grid > .kpi:first-child .kpi-foot {
+  --chip-bg: color-mix(in oklab, var(--navy-bright) 82%, white);
+  background: var(--chip-bg);
+  color: oklch(0.995 0.003 260);
+}
+
+/* buttons: a barely-there top light, flat again on hover/press so state changes stay legible */
+.btn-primary {
+  background-image: var(--grad-button);
+  box-shadow: var(--edge-light);
+}
+.btn.btn-donate {
+  background-image: var(--grad-button-gold);
+  box-shadow: var(--edge-light);
+}
+.dash-nav nav a[aria-current='page'],
+.nav-indicator {
+  background-image: var(--grad-button);
+  box-shadow: var(--edge-light);
+}
+.lang-switch button[aria-pressed='true'] {
+  background-image: var(--grad-button);
+}
+
+/* The sync strip is the second row of the field chrome: it sticks under the status bar (height measured in
+   layouts.tsx) so the sync chip is never partly covered by it while the page scrolls. */
+.sync-strip {
+  position: sticky;
+  top: var(--status-h, 57px);
+  z-index: calc(var(--z-bar) - 1);
+  margin-inline: calc(var(--s4) * -1);
+  padding: var(--s2) var(--s4);
+  background: var(--frost);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+}
+
+/* field home stat tiles share the card tint */
+.home-stats > div,
+.home-stats > div:last-child {
+  background: var(--grad-surface), var(--surface);
 }

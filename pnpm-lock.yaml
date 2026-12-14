@@ -288,9 +288,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource-variable/baloo-da-2':
-        specifier: 5.3.0
-        version: 5.3.0
       '@fontsource-variable/space-grotesk':
         specifier: ^5.3.1
         version: 5.3.1
@@ -1858,9 +1855,6 @@ packages:
 
   '@firebase/webchannel-wrapper@1.0.7':
     resolution: {integrity: sha512-phBFwieDLvkZGYN9CE9ZFNEIoBVksprzsnCzQejCmCHtgwCXReeuRpoEGN9C4EbhONztv8NRV1tau6Rb9pONwQ==}
-
-  '@fontsource-variable/baloo-da-2@5.3.0':
-    resolution: {integrity: sha512-EWMH2MQ5k8P+XFVxiC/ohtgLC8OwRQZLFawF6OkvF4TfZJbpXDL3dEWR9792YE79H04QoT3TJQoD4T5Di0Ti6A==}
 
   '@fontsource-variable/space-grotesk@5.3.1':
     resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
@@ -6830,8 +6824,6 @@ snapshots:
       tslib: 2.9.1
 
   '@firebase/webchannel-wrapper@1.0.7': {}
-
-  '@fontsource-variable/baloo-da-2@5.3.0': {}
 
   '@fontsource-variable/space-grotesk@5.3.1': {}
 

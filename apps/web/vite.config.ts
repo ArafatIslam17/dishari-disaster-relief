@@ -2,8 +2,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-/** Preloads the two critical faces (Space Grotesk Latin, Baloo Da 2 Bengali, the Bangla fallback until a licensed
- * Ador Noirrit web font is bundled) from the hashed build output. latin-ext loads on demand via unicode-range. */
+/** Preloads the critical Latin face (Space Grotesk) from the hashed build output; latin-ext loads on demand via
+ * unicode-range. The Ador Noirrit Bangla faces live in public/fonts and are preloaded from index.html. */
 function preloadFonts(): Plugin {
   return {
     name: 'relief-preload-fonts',
@@ -11,7 +11,7 @@ function preloadFonts(): Plugin {
       order: 'post',
       handler(html, ctx) {
         if (!ctx.bundle) return html;
-        const fonts = Object.keys(ctx.bundle).filter((f) => /(space-grotesk-latin-wght|baloo-da-2-bengali).*\.woff2$/.test(f));
+        const fonts = Object.keys(ctx.bundle).filter((f) => /space-grotesk-latin-wght.*\.woff2$/.test(f));
         return {
           html,
           tags: fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' }, injectTo: 'head' as const })),
@@ -50,7 +50,7 @@ export default defineConfig({
       },
       workbox: {
         // The whole app shell and the bundled fonts are precached: a cold start works with no network.
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,

@@ -51,6 +51,22 @@ export function FieldLayout() {
   const announcement = useSyncAnnouncement();
   const mainRef = useRef<HTMLElement>(null);
   useScrollReveal(mainRef);
+  // The sync strip sticks directly under the status bar, so nothing can scroll beneath the sync chip and
+  // cover its tap target. The bar's height depends on the device's safe-area inset, so it is measured.
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement.style;
+    const apply = () => root.setProperty('--status-h', `${bar.getBoundingClientRect().height}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(bar);
+    return () => {
+      ro.disconnect();
+      root.removeProperty('--status-h');
+    };
+  }, []);
   useEffect(() => syncManager.start(() => serverSession), [serverSession]);
   const failed = !!status.lastResult && !status.lastResult.ok && status.pending > 0;
   const state: 'running' | 'failed' | 'pending' | 'synced' = status.running ? 'running' : failed ? 'failed' : status.pending > 0 ? 'pending' : 'synced';
@@ -60,7 +76,7 @@ export function FieldLayout() {
       <a className="skip-link" href="#main">
         {t('app.skip')}
       </a>
-      <header className="status-bar">
+      <header className="status-bar" ref={barRef}>
         <div className="status-row">
           <Link to="/field" className="brand brand-link">
             <Brand size={40} />

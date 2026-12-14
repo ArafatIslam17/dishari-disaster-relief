@@ -14,6 +14,10 @@ export default tseslint.config(
       '**/test-results/**',
       'apps/api/drizzle/**',
       'docs/**',
+      // Sample apps that installed skills ship as evaluation fixtures. They contain deliberately flawed
+      // code (and plain `any`) for the skill to find, are never built or run, and are pinned by
+      // skills-lock.json. They are not Dishari source, so they stay out of the lint scope unmodified.
+      '.agents/skills/**/evals/**/fixtures/**',
     ],
   },
   js.configs.recommended,
@@ -43,5 +47,12 @@ export default tseslint.config(
   {
     files: ['scripts/**/*.mjs', '**/scripts/**/*.{ts,mjs}', '**/*.config.{ts,js}'],
     rules: { 'no-console': 'off' },
+  },
+  {
+    // Installed skill scripts run in Node but drive a browser: callbacks passed to page.evaluate()
+    // execute in the page, so `window` and `document` are real there. Scoped to skill scripts only;
+    // everything else in the repo keeps Node-only globals.
+    files: ['.agents/skills/**/scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 );

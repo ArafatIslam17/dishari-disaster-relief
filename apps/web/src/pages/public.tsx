@@ -66,6 +66,13 @@ export function PublicFrame({ title, lead, children }: { title: string; lead?: R
         <h1>{title}</h1>
         {lead && <p className="lead">{lead}</p>}
         {children}
+        <footer className="public-credit">
+          {/* Required by the Ador Noirrit web-font licence (Lipighor): a backlink in the landing page footer. */}
+          Web font ·{' '}
+          <a href="https://lipighor.com" target="_blank" rel="noopener noreferrer">
+            lipighor.com
+          </a>
+        </footer>
       </main>
     </div>
   );
