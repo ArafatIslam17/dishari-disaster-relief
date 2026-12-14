@@ -21,3 +21,18 @@ apps/web/test-results/
 tmp-*
 
 .vercel
+
+# agent skills (installed locally, not project source)
+.claude/
+.agents/
+skills-lock.json
+.impeccable/
+.playwright-mcp/
+
+# generated e2e evidence and tool output
+docs/screenshots/
+docs/ui-audit/lighthouse.json
+docs/ui-audit/capture/
+
+# product film: large media and render scratch, kept locally, not in git
+docs/video-production/

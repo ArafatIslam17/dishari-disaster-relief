@@ -171,7 +171,7 @@ Colours are OKLCH tokens in `apps/web/src/styles/tokens.css`; components are in 
   - The dashboard has a sidebar with counts of open review items, KPI cards, charts and tables that turn into labelled cards on narrow screens.
 - **Motion** lasts 120–240 ms and has a reduced-motion path. The map's pulsing pins and the live indicator stop under reduced motion.
 
-The Stitch reference designs are in [`docs/stitch-design/`](docs/stitch-design/). The earlier UI audit, with before-and-after screenshots for every role, is in [`docs/ui-audit/`](docs/ui-audit/).
+The Stitch design-system notes are in [`docs/stitch-design/`](docs/stitch-design/). The findings of the earlier UI audit are in [`docs/ui-audit/`](docs/ui-audit/).
 
 ## Scripts
 
@@ -182,7 +182,7 @@ The Stitch reference designs are in [`docs/stitch-design/`](docs/stitch-design/)
 | `pnpm db:generate` | Generates a new Drizzle migration after a schema change |
 | `pnpm seed` | Loads the demo data. `pnpm admin:create` creates only the first System Administrator, from the `SEED_ADMIN_*` settings |
 | `pnpm test` | Runs the unit, property and integration tests. They use a throwaway `relief_test_*` database on your PostgreSQL, or PGlite when no credentials work |
-| `pnpm test:e2e` | Builds the PWA and runs the Playwright scenarios (offline, slow network, axe), saving screenshots to `docs/screenshots` |
+| `pnpm test:e2e` | Builds the PWA and runs the Playwright scenarios (offline, slow network, axe), saving screenshots to `docs/screenshots` (git-ignored, regenerated on each run) |
 | `pnpm evaluate` | Takes the measurements behind `docs/EVALUATION.md` (`EVAL_SCALE=quick` for a short run) |
 | `pnpm simulate -- --devices 10 --events 50 --drop 0.3` | Simulates phones with injected failures |
 | `pnpm backup` / `pnpm backup:verify` | Runs `pg_dump`, then restores into a scratch database and checks row counts |
