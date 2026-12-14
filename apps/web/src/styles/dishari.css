@@ -367,16 +367,16 @@ dd > :is(.chip, .tag) {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--card-line);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-control);
   background: var(--surface-2);
 }
 .lang-switch button,
 .lang-switch button + button {
-  min-height: 34px;
+  min-height: 36px; /* + 3px padding + 1px border each side = a 44px control, as tall as Staff login */
   min-width: 46px;
   padding: 0 var(--s3);
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: calc(var(--r-control) - 4px);
   color: var(--ink-2);
   white-space: nowrap;
   transition:
@@ -1109,7 +1109,7 @@ td .chip,
 .op-select select {
   min-height: 44px;
   padding-left: 34px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-control);
   border-color: var(--card-line);
   background-color: var(--surface);
   box-shadow: var(--shadow-card);
@@ -1121,6 +1121,7 @@ td .chip,
 .dash-top .icon-btn {
   width: 42px;
   height: 42px;
+  border-radius: var(--r-control);
   background: var(--surface);
   border-color: var(--card-line);
   box-shadow: var(--shadow-card);
@@ -3560,6 +3561,7 @@ dialog {
 /* KPI cards: tinted surface, a navy→sky strip on the top edge, no two quite alike */
 .kpi {
   position: relative;
+  overflow: hidden; /* the top strip spans the full edge and follows the card's rounded corners */
   background: var(--grad-surface), var(--surface);
   transition:
     box-shadow var(--dur-2) var(--ease-out),
@@ -3568,9 +3570,8 @@ dialog {
 .kpi::before {
   content: '';
   position: absolute;
-  inset: -1px var(--s5) auto;
+  inset: 0 0 auto;
   height: 3px;
-  border-radius: 0 0 var(--r-xs) var(--r-xs);
   background: var(--grad-strip);
   opacity: 0.85;
 }
@@ -3788,5 +3789,20 @@ dialog {
   }
   .kpi.kpi-unserved:hover {
     border-color: color-mix(in oklab, var(--marigold) 75%, var(--card-line));
+  }
+}
+
+/* Top bar: every control is a 12px-radius box, 44px tall (Staff login was 36px next to 44px neighbours). */
+.dash-top .btn-sm.portal-login {
+  min-height: 44px;
+}
+.dash-top .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 30rem) {
+  .dash-top .icon-btn {
+    width: 44px;
+    height: 44px;
   }
 }

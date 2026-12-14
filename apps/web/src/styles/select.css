@@ -91,7 +91,7 @@
   min-height: 44px;
   padding-inline: 16px 14px;
   border-color: var(--card-line);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-control);
   box-shadow: var(--shadow-card);
   color: var(--teal-strong);
   font-weight: 700;
